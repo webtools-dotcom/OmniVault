@@ -456,6 +456,11 @@ fn save_media_to_downloads_cmd(
 
     std::fs::copy(&src_path, &dest_path)
         .map_err(|e| format!("Failed to copy media file to Downloads: {}", e))?;
+    // `fs::copy` keeps the source's modified time, which for a synced file can be
+    // weeks old, so Explorer sorts the fresh copy far below today's downloads.
+    if let Ok(f) = std::fs::OpenOptions::new().write(true).open(&dest_path) {
+        let _ = f.set_modified(std::time::SystemTime::now());
+    }
 
     Ok(dest_path.to_string_lossy().to_string())
 }
