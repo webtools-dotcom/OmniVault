@@ -1,15 +1,5 @@
 import React, { useState } from "react";
-import {
-  Archive,
-  Download,
-  Inbox,
-  Laptop,
-  PanelLeftClose,
-  Plus,
-  QrCode,
-  Tablet,
-  X,
-} from "lucide-react";
+import { Inbox, Laptop, PanelLeftClose, Plus, QrCode, Tablet, X } from "lucide-react";
 import { ActiveView, Folder, MeshSyncState } from "../../types";
 import { StorageService, isTauriEnvironment } from "../../services/storageService";
 import { deviceLabel } from "../../utils/platform";
@@ -24,6 +14,7 @@ import {
   openExternal,
 } from "../../services/updates";
 import { FolderTree } from "../folders/FolderTree";
+import { errorText } from "../../utils/errorText";
 import { cn } from "../../utils/cn";
 
 export interface SidebarProps {
@@ -52,6 +43,9 @@ export interface SidebarProps {
   /** Called after a restore so the views pick the new rows up. */
   onVaultRestored?: () => void;
 }
+
+const FOOTER_BUTTON =
+  "h-7 [@media(hover:none)]:h-10 px-2 rounded-lg text-vault-secondary hover:text-vault-primary hover:bg-vault-primary/[0.05] transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap";
 
 export const Sidebar: React.FC<SidebarProps> = ({
   isOpen,
@@ -111,7 +105,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         setExportNote(null);
       }, 6000);
     } catch (err) {
-      setExportNote(err instanceof Error ? err.message : "The export did not finish.");
+      setExportNote(errorText(err, "The export did not finish."));
       setExportState("failed");
     }
   };
@@ -132,16 +126,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
               // traps the folder dialogs rendered inside the drawer within it.
               isOpen ? "transform-none" : "-translate-x-full pointer-events-none",
             )
-          : "w-56 shrink-0",
+          : "w-60 shrink-0 border-r border-vault-border-subtle",
       )}
     >
       {/* Brand & App Header */}
-      <div className="h-9.5 px-3 flex items-center justify-between shrink-0">
+      <div className="h-14 pl-4 pr-3 flex items-center justify-between shrink-0">
         <div className="flex items-center gap-2">
           <img src="/icons/mark.svg" alt="" className="w-5 h-5" />
-          <span className="font-display font-semibold text-sm tracking-[-0.01em] text-vault-primary">
-            OmniVault
-          </span>
+          <span className="font-semibold text-[0.9375rem] text-vault-primary">OmniVault</span>
         </div>
 
         {/* Desktop Collapse / Mobile Close */}
@@ -156,7 +148,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         ) : (
           <button
             onClick={onToggleCollapse}
-            title="Collapse Sidebar (Ctrl+B)"
+            title="Collapse sidebar (Ctrl+B)"
             aria-label="Collapse sidebar"
             className="w-6 h-6 flex items-center justify-center rounded text-vault-secondary hover:text-vault-primary hover:bg-vault-primary/[0.06] transition-colors cursor-pointer"
           >
@@ -166,17 +158,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
       </div>
 
       {/* Navigation Sections */}
-      <div className="flex-1 overflow-y-auto px-2 py-2 space-y-2.5 scrollbar-none">
-        {/* Workspaces Header & Quick Inbox */}
+      <div className="flex-1 overflow-y-auto px-2 pb-2 space-y-5 scrollbar-none">
+        {/* Quick Inbox */}
         <div>
-          <div className="px-2 py-1 text-xs text-vault-subtle">Workspaces</div>
           <button
             onClick={onSelectInbox}
             onDragOver={(e) => {
-              if (
-                e.dataTransfer.types.includes("application/x-omnivault-item") ||
-                e.dataTransfer.types.includes("text/plain")
-              ) {
+              if (e.dataTransfer.types.includes("application/x-omnivault-item")) {
                 e.preventDefault();
                 e.dataTransfer.dropEffect = "move";
                 setIsInboxDragOver(true);
@@ -190,48 +178,45 @@ export const Sidebar: React.FC<SidebarProps> = ({
             onDrop={async (e) => {
               e.preventDefault();
               setIsInboxDragOver(false);
-              const itemId =
-                e.dataTransfer.getData("application/x-omnivault-item") ||
-                e.dataTransfer.getData("text/plain");
+              const itemId = e.dataTransfer.getData("application/x-omnivault-item");
               if (itemId && onMoveItem) {
                 await onMoveItem(itemId, null);
               }
             }}
             className={cn(
-              "w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs transition-all duration-150 text-left cursor-pointer",
+              "w-full h-8 [@media(hover:none)]:h-11 flex items-center gap-2 pl-2 pr-2.5 rounded-lg text-sm transition-colors text-left cursor-pointer",
               isInboxDragOver
-                ? "bg-vault-accent/20 text-vault-primary font-medium ring-1 ring-vault-border-active/50"
+                ? "bg-vault-accent-subtle text-vault-primary ring-2 ring-inset ring-vault-accent"
                 : isInboxActive
-                  ? "bg-vault-card-hover text-vault-primary font-medium shadow-xs"
+                  ? "bg-vault-overlay text-vault-primary font-medium"
                   : "text-vault-secondary hover:text-vault-primary hover:bg-vault-primary/[0.04]",
             )}
           >
             <Inbox
               className={cn(
-                "w-3.5 h-3.5 shrink-0 transition-colors",
-                isInboxActive ? "text-vault-secondary" : "text-vault-muted",
+                "w-[1.125rem] h-[1.125rem] shrink-0",
+                isInboxActive ? "text-vault-primary" : "text-vault-secondary",
               )}
             />
             <span className="flex-1 truncate">
-              {isInboxDragOver ? "Drop to unfile" : "Quick Inbox"}
+              {isInboxDragOver ? "Drop to move here" : "Quick Inbox"}
             </span>
-            <span className="text-[0.741rem] px-1.5 py-0.2 rounded bg-vault-primary/[0.06] text-vault-secondary">
-              {inboxCount}
-            </span>
+            <span className="text-[0.8125rem] text-vault-muted">{inboxCount}</span>
           </button>
         </div>
 
         {/* Folders Section with Hierarchical Tree */}
         <div>
           <div className="flex items-center justify-between px-2 py-1 mb-0.5">
-            <span className="text-xs text-vault-subtle">Folders</span>
+            <span className="text-[0.8125rem] text-vault-muted">Folders</span>
             <button
               type="button"
               onClick={() => setIsCreateOpen(true)}
-              title="Create new folder"
-              className="w-5 h-5 [@media(hover:none)]:w-8 [@media(hover:none)]:h-8 flex items-center justify-center rounded text-vault-muted hover:text-vault-primary hover:bg-vault-primary/[0.06] transition-colors cursor-pointer"
+              title="New folder"
+              aria-label="New folder"
+              className="w-6 h-6 [@media(hover:none)]:w-8 [@media(hover:none)]:h-8 flex items-center justify-center rounded text-vault-muted hover:text-vault-primary hover:bg-vault-primary/[0.06] transition-colors cursor-pointer"
             >
-              <Plus className="w-3.5 h-3.5" />
+              <Plus className="w-4 h-4" />
             </button>
           </div>
 
@@ -251,94 +236,76 @@ export const Sidebar: React.FC<SidebarProps> = ({
       </div>
 
       {/* Node Profile & Mesh Status Dock */}
-      <div className="px-3 py-2.5 bg-vault-sidebar shrink-0 flex flex-col gap-2 text-xs select-none">
-        <div
+      <div className="px-2 pt-2 pb-3 border-t border-vault-border-subtle shrink-0 flex flex-col gap-1 text-[0.8125rem] select-none">
+        <button
+          type="button"
           onClick={onOpenPairing}
-          className={cn(
-            "flex items-center gap-2.5 min-w-0 w-full",
-            onOpenPairing && "cursor-pointer hover:opacity-90",
-          )}
+          disabled={!onOpenPairing}
           title={onOpenPairing ? "Connect a device" : undefined}
+          className="w-full px-2 py-1.5 flex items-center gap-2.5 rounded-lg text-left enabled:hover:bg-vault-primary/[0.05] enabled:cursor-pointer transition-colors"
         >
-          <div className="w-6.5 h-6.5 rounded-lg bg-vault-elevated flex items-center justify-center text-vault-secondary shrink-0">
-            {isMobile ? <Tablet className="w-3.5 h-3.5" /> : <Laptop className="w-3.5 h-3.5" />}
-          </div>
-          <div className="truncate min-w-0">
-            <span className="text-vault-primary text-xs font-medium block truncate leading-tight">
+          {isMobile ? (
+            <Tablet className="w-[1.125rem] h-[1.125rem] shrink-0 text-vault-secondary" />
+          ) : (
+            <Laptop className="w-[1.125rem] h-[1.125rem] shrink-0 text-vault-secondary" />
+          )}
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-vault-primary">
               {deviceLabel(isTauriEnvironment())}
             </span>
-            <div className="flex items-center gap-1.5 mt-0.5">
-              <span
-                className={cn(
-                  "w-1.5 h-1.5 rounded-full shrink-0",
-                  meshState.peerCount > 0 ? "bg-vault-success" : "bg-vault-muted",
-                )}
-              />
-              <span className="text-[0.741rem] text-vault-secondary truncate">
-                {meshState.peerCount > 0
-                  ? `${meshState.peerCount} device${meshState.peerCount === 1 ? "" : "s"}`
-                  : "No devices yet"}
-              </span>
-            </div>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-1 shrink-0 pl-9">
-          {onCycleZoom && (
-            <button
-              type="button"
-              onClick={onCycleZoom}
-              title="Text size — click to cycle"
-              className="px-2 h-6 rounded-md bg-vault-elevated hover:bg-vault-overlay text-[0.6875rem] text-vault-secondary hover:text-vault-primary transition-colors cursor-pointer"
+            <span
+              className={cn(
+                "block truncate text-xs",
+                meshState.peerCount > 0 ? "text-vault-success" : "text-vault-muted",
+              )}
             >
-              {Math.round(zoomScale * 100)}%
-            </button>
-          )}
+              {meshState.peerCount > 0
+                ? `${meshState.peerCount} device${meshState.peerCount === 1 ? "" : "s"} connected`
+                : "No devices yet"}
+            </span>
+          </span>
+          {onOpenPairing && <QrCode className="w-4 h-4 shrink-0 text-vault-muted" />}
+        </button>
 
+        <div className="flex items-center">
           {isTauriEnvironment() && (
-            <button
-              type="button"
-              onClick={handleExport}
-              disabled={exportState === "working"}
-              title="Save a copy of everything to Downloads"
-              className="h-6 px-2 flex items-center gap-1.5 rounded-md bg-vault-elevated hover:bg-vault-overlay text-[0.6875rem] text-vault-secondary hover:text-vault-primary transition-colors cursor-pointer disabled:opacity-60"
-            >
-              <Download className="w-3 h-3" />
-              <span className="whitespace-nowrap">
+            <>
+              <button
+                type="button"
+                onClick={handleExport}
+                disabled={exportState === "working"}
+                title="Save a copy of everything to Downloads"
+                className={FOOTER_BUTTON}
+              >
                 {exportState === "working"
                   ? "Saving…"
                   : exportState === "done"
                     ? "Saved"
                     : "Back up"}
-              </span>
-            </button>
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsRestoreOpen(true)}
+                title="Bring a backup back in"
+                className={FOOTER_BUTTON}
+              >
+                Restore
+              </button>
+            </>
           )}
-
-          {isTauriEnvironment() && (
+          {onCycleZoom && (
             <button
               type="button"
-              onClick={() => setIsRestoreOpen(true)}
-              title="Bring a backup back in"
-              aria-label="Restore from a backup"
-              className="w-6 h-6 flex items-center justify-center rounded-md bg-vault-elevated hover:bg-vault-overlay text-vault-secondary hover:text-vault-primary transition-colors cursor-pointer"
+              onClick={onCycleZoom}
+              title="Change the text size"
+              className={cn(FOOTER_BUTTON, "ml-auto")}
             >
-              <Archive className="w-3 h-3" />
-            </button>
-          )}
-
-          {onOpenPairing && (
-            <button
-              type="button"
-              onClick={onOpenPairing}
-              title="Connect a device"
-              className="w-6 h-6 flex items-center justify-center rounded-md text-vault-secondary hover:text-vault-primary hover:bg-vault-elevated transition-colors cursor-pointer"
-            >
-              <QrCode className="w-3.5 h-3.5" />
+              Text {Math.round(zoomScale * 100)}%
             </button>
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 pl-9 text-[0.6875rem] text-vault-subtle">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-2 text-xs text-vault-subtle">
           <span>Version {APP_VERSION}</span>
           {!update && (
             <button
@@ -353,7 +320,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         </div>
 
         {update && (
-          <div className="pl-9 text-[0.6875rem] leading-relaxed">
+          <div className="px-2 text-xs leading-relaxed">
             {update.status === "available" ? (
               <div className="flex flex-col gap-1">
                 <span className="text-vault-primary">Version {update.latest} is out.</span>
@@ -417,7 +384,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         {exportNote && (
           <p
             className={cn(
-              "text-[0.6875rem] leading-relaxed pl-9",
+              "text-xs leading-relaxed px-2",
               exportState === "failed" ? "text-vault-error" : "text-vault-muted",
             )}
           >

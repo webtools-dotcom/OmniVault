@@ -16,12 +16,12 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ onConnectDevice, o
       <div className="w-full max-w-lg py-8">
         <div className="flex items-center gap-2.5">
           <img src="/icons/mark.svg" alt="" className="w-7 h-7" />
-          <span className="font-display text-lg font-semibold tracking-[-0.01em] text-vault-primary">
+          <span className="text-lg font-semibold tracking-[-0.01em] text-vault-primary">
             OmniVault
           </span>
         </div>
 
-        <h1 className="mt-6 font-display text-3xl sm:text-[2rem] font-semibold leading-[1.15] tracking-[-0.02em] text-vault-primary">
+        <h1 className="mt-6 text-3xl sm:text-[2rem] font-semibold leading-[1.15] tracking-[-0.02em] text-vault-primary">
           A private notebook that syncs across your own devices.
         </h1>
 
@@ -73,7 +73,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ onConnectDevice, o
           </button>
         </div>
 
-        <p className="mt-5 text-xs text-vault-subtle">
+        <p className="mt-5 text-[0.8125rem] text-vault-subtle">
           You can connect a device later from the bottom of the sidebar.
         </p>
       </div>

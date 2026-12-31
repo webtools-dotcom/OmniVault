@@ -88,3 +88,10 @@ export function isSelfOrDescendant(
 
   return false;
 }
+
+/** "Work / Projects", so two folders with the same name can be told apart. */
+export function folderPathLabel(folderId: string, folders: Folder[]): string {
+  return getFolderPath(folderId, folders)
+    .map((f) => f.name)
+    .join(" / ");
+}

@@ -6,6 +6,8 @@ import {
   StorageService,
   isTauriEnvironment,
 } from "../../services/storageService";
+import { errorText } from "../../utils/errorText";
+import { useEscape } from "../../hooks/useEscape";
 import { cn } from "../../utils/cn";
 import { deviceKind } from "../../utils/platform";
 
@@ -32,16 +34,6 @@ function formatWhen(ms: number): string {
   return `${stamp} · ${days} days ago`;
 }
 
-/**
- * Tauri rejects failed commands with a plain string rather than an Error, so
- * the message from the Rust side has to be read out explicitly.
- */
-function messageFrom(err: unknown, fallback: string): string {
-  if (typeof err === "string" && err.trim()) return err;
-  if (err instanceof Error && err.message) return err.message;
-  return fallback;
-}
-
 export const RestoreModal: React.FC<RestoreModalProps> = ({ isOpen, onClose, onRestored }) => {
   const [backups, setBackups] = useState<BackupFile[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
@@ -59,8 +51,10 @@ export const RestoreModal: React.FC<RestoreModalProps> = ({ isOpen, onClose, onR
     setSelected(null);
     StorageService.listBackups()
       .then(setBackups)
-      .catch((err) => setError(messageFrom(err, "Could not look for backups.")));
+      .catch((err) => setError(errorText(err, "Could not look for backups.")));
   }, [isOpen]);
+
+  useEscape(isOpen, () => !isWorking && onClose());
 
   if (!isOpen) return null;
 
@@ -78,7 +72,7 @@ export const RestoreModal: React.FC<RestoreModalProps> = ({ isOpen, onClose, onR
       setDone(summary);
       onRestored();
     } catch (err) {
-      setError(messageFrom(err, "That file could not be read."));
+      setError(errorText(err, "That file could not be read."));
     } finally {
       setIsWorking(false);
       if (fileInput.current) fileInput.current.value = "";
@@ -94,7 +88,7 @@ export const RestoreModal: React.FC<RestoreModalProps> = ({ isOpen, onClose, onR
       setDone(summary);
       onRestored();
     } catch (err) {
-      setError(messageFrom(err, "The restore did not finish."));
+      setError(errorText(err, "The restore did not finish."));
     } finally {
       setIsWorking(false);
     }
@@ -115,11 +109,11 @@ export const RestoreModal: React.FC<RestoreModalProps> = ({ isOpen, onClose, onR
           <div className="flex-1 min-w-0">
             <h2
               id="restore-title"
-              className="font-display text-base font-semibold tracking-[-0.01em] text-vault-primary"
+              className="text-base font-semibold tracking-[-0.01em] text-vault-primary"
             >
               Restore from a backup
             </h2>
-            <p className="mt-1 text-xs leading-relaxed text-vault-muted">
+            <p className="mt-1 text-[0.8125rem] leading-relaxed text-vault-muted">
               Nothing already here is deleted, and anything you have edited since the backup was
               taken keeps the newer version.
             </p>
@@ -141,7 +135,7 @@ export const RestoreModal: React.FC<RestoreModalProps> = ({ isOpen, onClose, onR
                 <Check className="w-4 h-4" />
                 Restored
               </div>
-              <p className="mt-2 text-xs leading-relaxed text-vault-secondary">
+              <p className="mt-2 text-[0.8125rem] leading-relaxed text-vault-secondary">
                 {done.notes_present} of {done.notes_in_backup} note
                 {done.notes_in_backup === 1 ? "" : "s"} from that backup{" "}
                 {done.notes_present === 1 ? "is" : "are"} here
@@ -150,7 +144,7 @@ export const RestoreModal: React.FC<RestoreModalProps> = ({ isOpen, onClose, onR
                 .
               </p>
               {done.notes_left_deleted > 0 && (
-                <p className="mt-2 text-xs leading-relaxed text-vault-muted">
+                <p className="mt-2 text-[0.8125rem] leading-relaxed text-vault-muted">
                   The other {done.notes_left_deleted === 1 ? "one" : done.notes_left_deleted}{" "}
                   {done.notes_left_deleted === 1 ? "was" : "were"} deleted on this device after the
                   backup was taken, so {done.notes_left_deleted === 1 ? "it was" : "they were"} left
@@ -159,7 +153,7 @@ export const RestoreModal: React.FC<RestoreModalProps> = ({ isOpen, onClose, onR
               )}
             </div>
           ) : backups.length === 0 ? (
-            <div className="rounded-xl bg-vault-elevated px-4 py-4 text-xs leading-relaxed text-vault-muted">
+            <div className="rounded-xl bg-vault-elevated px-4 py-4 text-[0.8125rem] leading-relaxed text-vault-muted">
               {onAndroid ? (
                 <>
                   Nothing here this app can list on its own. Android only lets an app see files in
@@ -196,7 +190,7 @@ export const RestoreModal: React.FC<RestoreModalProps> = ({ isOpen, onClose, onR
                   <div className="text-[0.8125rem] font-medium text-vault-primary truncate">
                     {b.name}
                   </div>
-                  <div className="mt-0.5 text-xs text-vault-muted">
+                  <div className="mt-0.5 text-[0.8125rem] text-vault-muted">
                     {formatWhen(b.modified_ms)} · {formatSize(b.bytes)}
                   </div>
                 </button>
@@ -204,7 +198,9 @@ export const RestoreModal: React.FC<RestoreModalProps> = ({ isOpen, onClose, onR
             </div>
           )}
 
-          {error && <p className="mt-3 text-xs leading-relaxed text-vault-error">{error}</p>}
+          {error && (
+            <p className="mt-3 text-[0.8125rem] leading-relaxed text-vault-error">{error}</p>
+          )}
 
           <div className="flex items-center gap-2 pt-4">
             <input
@@ -219,7 +215,7 @@ export const RestoreModal: React.FC<RestoreModalProps> = ({ isOpen, onClose, onR
                 type="button"
                 onClick={() => fileInput.current?.click()}
                 disabled={isWorking}
-                className="h-9 px-3 rounded-lg text-xs text-vault-secondary hover:text-vault-primary hover:bg-vault-elevated disabled:opacity-40 transition-colors cursor-pointer flex items-center gap-1.5"
+                className="h-9 px-3 rounded-lg text-[0.8125rem] text-vault-secondary hover:text-vault-primary hover:bg-vault-elevated disabled:opacity-40 transition-colors cursor-pointer flex items-center gap-1.5"
               >
                 <FolderOpen className="w-3.5 h-3.5" />
                 Choose a file
@@ -229,7 +225,7 @@ export const RestoreModal: React.FC<RestoreModalProps> = ({ isOpen, onClose, onR
             <button
               type="button"
               onClick={onClose}
-              className="h-9 px-4 rounded-lg text-xs text-vault-secondary hover:text-vault-primary hover:bg-vault-elevated transition-colors cursor-pointer"
+              className="h-9 px-4 rounded-lg text-[0.8125rem] text-vault-secondary hover:text-vault-primary hover:bg-vault-elevated transition-colors cursor-pointer"
             >
               {done ? "Done" : "Cancel"}
             </button>
@@ -238,7 +234,7 @@ export const RestoreModal: React.FC<RestoreModalProps> = ({ isOpen, onClose, onR
                 type="button"
                 onClick={handleRestore}
                 disabled={!selected || isWorking}
-                className="h-9 px-4 rounded-lg bg-vault-accent hover:bg-vault-accent-hover disabled:opacity-40 text-vault-ink text-xs font-semibold transition-colors cursor-pointer flex items-center gap-2"
+                className="h-9 px-4 rounded-lg bg-vault-accent hover:bg-vault-accent-hover disabled:opacity-40 text-vault-ink text-[0.8125rem] font-semibold transition-colors cursor-pointer flex items-center gap-2"
               >
                 {isWorking && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                 {isWorking ? "Restoring…" : "Restore"}

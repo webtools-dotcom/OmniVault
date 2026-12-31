@@ -1,8 +1,10 @@
-import React, { useState, useRef } from "react";
-import { Check, Loader2, Sparkles, CornerDownLeft, FileText } from "lucide-react";
-import { ItemType, VaultItem } from "../../types";
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Check, FileText, Loader2, X } from "lucide-react";
+import { ItemType } from "../../types";
 import { cn } from "../../utils/cn";
-import { StorageService, cacheLocalMedia } from "../../services/storageService";
+import { titleFrom } from "../../utils/copyText";
+import { errorText } from "../../utils/errorText";
+import { safeHref } from "../../utils/safeUrl";
 
 export interface QuickCaptureBarProps {
   onCapture: (
@@ -10,200 +12,135 @@ export interface QuickCaptureBarProps {
     title: string,
     content: string,
     metadata?: string,
-    existingItem?: VaultItem,
-  ) => Promise<void> | void;
-  folderId?: string | null;
+  ) => Promise<void>;
+  onAddFile: (file: File, title: string) => Promise<void>;
 }
 
-const CAPTURE_TYPES: { value: ItemType; label: string }[] = [
-  { value: "note", label: "Note" },
-  { value: "ticker", label: "Ticker" },
-  { value: "link", label: "Link" },
-  { value: "image", label: "Photo" },
-  { value: "file", label: "File" },
+const CAPTURE_TYPES: { value: ItemType; label: string; placeholder: string }[] = [
+  { value: "note", label: "Note", placeholder: "Write or paste anything…" },
+  { value: "ticker", label: "Ticker", placeholder: "Ticker symbol — NVDA, BTC…" },
+  { value: "link", label: "Link", placeholder: "Paste a link…" },
+  { value: "image", label: "Photo", placeholder: "Name the photo, if you like…" },
+  { value: "file", label: "File", placeholder: "Name the file, if you like…" },
 ];
 
-/** Uploads travel as base64 inside a 50 MB request, so this leaves headroom. */
-const MAX_FILE_BYTES = 25 * 1024 * 1024;
+const formatFileSize = (bytes: number) =>
+  bytes < 1024 * 1024
+    ? `${Math.max(1, Math.round(bytes / 1024))} KB`
+    : `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 
-export const QuickCaptureBar: React.FC<QuickCaptureBarProps> = ({
-  onCapture,
-  folderId: _folderId = null,
-}) => {
+export const QuickCaptureBar: React.FC<QuickCaptureBarProps> = ({ onCapture, onAddFile }) => {
   const [itemType, setItemType] = useState<ItemType>("note");
-  const [title, setTitle] = useState("");
-  const [imagePreview, setImagePreview] = useState<string | null>(null);
-  const [imageInfo, setImageInfo] = useState<{ name: string; sizeStr: string } | null>(null);
-  const [pendingFile, setPendingFile] = useState<File | null>(null);
+  const [text, setText] = useState("");
+  /** The photo or document waiting to be captured. */
+  const [file, setFile] = useState<File | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const isSubmittingRef = useRef(false);
-  const [justSynced, setJustSynced] = useState(false);
-  const [captureError, setCaptureError] = useState<string | null>(null);
+  const [justSaved, setJustSaved] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  const inputRef = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const photoInputRef = useRef<HTMLInputElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const docInputRef = useRef<HTMLInputElement>(null);
 
-  const formatFileSize = (bytes: number) => {
-    if (bytes < 1024) return `${bytes} B`;
-    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-  };
+  const isPhoto = itemType === "image";
+  const previewUrl = useMemo(
+    () => (file && isPhoto ? URL.createObjectURL(file) : null),
+    [file, isPhoto],
+  );
+  useEffect(() => () => void (previewUrl && URL.revokeObjectURL(previewUrl)), [previewUrl]);
+
+  // Grows with what is typed or pasted, up to the CSS maximum.
+  useLayoutEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight}px`;
+  }, [text]);
+
+  const openPicker = (type: ItemType) =>
+    (type === "image" ? photoInputRef : fileInputRef).current?.click();
 
   const handleCapture = async (e?: React.FormEvent) => {
-    if (e) e.preventDefault();
-    if (isSubmittingRef.current) return;
-
-    const cleanTitle = title.trim();
-    if (!cleanTitle && !imagePreview && !pendingFile) return;
-    if (itemType === "file" && !pendingFile) {
-      docInputRef.current?.click();
+    e?.preventDefault();
+    if (isSubmitting) return;
+    const typed = text.trim();
+    if (!file && (isPhoto || itemType === "file")) {
+      openPicker(itemType);
       return;
     }
+    if (!typed && !file) return;
 
-    isSubmittingRef.current = true;
-    setIsSubmitting(true);
-    setCaptureError(null);
+    setError(null);
+    // Pasting a bare link or ticker says what it is; no need to pick the type.
+    const type: ItemType =
+      itemType !== "note"
+        ? itemType
+        : /^https?:\/\/\S+$/i.test(typed)
+          ? "link"
+          : /^\$[A-Z][A-Z0-9]{0,9}$/.test(typed)
+            ? "ticker"
+            : "note";
 
-    try {
-      let metadata: string | null = null;
-      let finalTitle = cleanTitle;
-      let finalContent = cleanTitle;
-
-      if (itemType === "file" && pendingFile) {
-        const uploadRes = await StorageService.uploadMedia(pendingFile, {
-          title: cleanTitle || pendingFile.name,
-          folderId: _folderId,
-          fileName: pendingFile.name,
-        });
-        if (!uploadRes?.item) {
-          throw new Error("Files need the desktop app, or a browser paired with it.");
-        }
-        setTitle("");
-        setPendingFile(null);
-        setJustSynced(true);
-        setTimeout(() => setJustSynced(false), 2000);
-        await onCapture(
-          "file",
-          uploadRes.item.title,
-          uploadRes.item.content,
-          uploadRes.item.metadata || undefined,
-          uploadRes.item,
-        );
+    let title = titleFrom(typed);
+    let content = typed;
+    let metadata: string | undefined;
+    if (type === "ticker") {
+      const symbol = typed.replace(/^\$/, "").toUpperCase();
+      if (!/^[A-Z0-9][A-Z0-9.&-]{0,14}$/.test(symbol)) {
+        setError("That does not look like a ticker. Try a symbol such as NVDA or BTC.");
         return;
       }
-
-      if (itemType === "ticker") {
-        const tickerSymbol = cleanTitle.replace(/^\$/, "").toUpperCase();
-        finalTitle = `$${tickerSymbol}`;
-        metadata = JSON.stringify({ ticker: tickerSymbol });
-      } else if (itemType === "link") {
-        finalTitle = cleanTitle.replace(/^https?:\/\//i, "").split("/")[0] || "Saved Link";
-        finalContent = cleanTitle;
-        metadata = JSON.stringify({ url: cleanTitle });
-      } else if (itemType === "image") {
-        finalTitle = cleanTitle || imageInfo?.name || "Screenshot / Image Capture";
-        if (imagePreview) {
-          const currentPreview = imagePreview;
-          // Upload media to disk storage on host
-          const uploadRes = await StorageService.uploadMedia(currentPreview, {
-            title: finalTitle,
-            folderId: _folderId,
-          });
-
-          if (uploadRes) {
-            // Pre-cache preview in memory so the local image card renders in 0ms without re-downloading across Wi-Fi
-            if (uploadRes.url) {
-              cacheLocalMedia(uploadRes.url, currentPreview);
-            }
-            if (uploadRes.file_hash) {
-              cacheLocalMedia(uploadRes.file_hash, currentPreview);
-            }
-
-            // Immediately clear inputs and indicate sync
-            setTitle("");
-            setImagePreview(null);
-            setImageInfo(null);
-            setJustSynced(true);
-            setTimeout(() => setJustSynced(false), 2000);
-            inputRef.current?.focus();
-
-            // Hand off already-created item to parent for 0ms optimistic UI update (avoids duplicate POST)
-            if (uploadRes.item) {
-              await onCapture(
-                "image",
-                uploadRes.item.title,
-                uploadRes.item.content,
-                uploadRes.item.metadata || undefined,
-                uploadRes.item,
-              );
-            }
-            return;
-          } else {
-            finalContent = currentPreview;
-            metadata = JSON.stringify({
-              isImage: true,
-              mimeType: "image/webp",
-              capturedAt: Date.now(),
-            });
-          }
-        }
+      title = `$${symbol}`;
+      content = title;
+      metadata = JSON.stringify({ ticker: symbol });
+    } else if (type === "link") {
+      const url = safeHref(typed);
+      let host = "";
+      try {
+        host = new URL(url ?? "").hostname;
+      } catch {
+        // Reported below.
       }
+      if (!url || /\s/.test(url) || !host.includes(".")) {
+        setError("That does not look like a link. Try one such as example.com/page.");
+        return;
+      }
+      title = host.replace(/^www\./, "");
+      content = url;
+      metadata = JSON.stringify({ url });
+    }
 
-      await onCapture(itemType, finalTitle, finalContent, metadata || undefined);
-      setTitle("");
-      setImagePreview(null);
-      setImageInfo(null);
-      setJustSynced(true);
-      setTimeout(() => setJustSynced(false), 2000);
-      inputRef.current?.focus();
+    setIsSubmitting(true);
+    try {
+      if (file) await onAddFile(file, typed);
+      else await onCapture(type, title, content, metadata);
+      setText("");
+      setFile(null);
+      // The next capture is most likely a note, not another photo.
+      if (file) setItemType("note");
+      setJustSaved(true);
+      setTimeout(() => setJustSaved(false), 1600);
     } catch (err) {
-      // Tell the user; otherwise a failed capture looks like a slow one.
-      console.error("Quick capture failed:", err);
-      setCaptureError(err instanceof Error ? err.message : "Could not save that. Try again.");
+      setError(errorText(err, "Could not save that. Try again."));
     } finally {
       setIsSubmitting(false);
-      isSubmittingRef.current = false;
+      // On a phone this would pop the keyboard back up over the list.
+      if (window.innerWidth >= 640) setTimeout(() => inputRef.current?.focus(), 0);
     }
   };
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    setImageInfo({
-      name: file.name.replace(/\.[^/.]+$/, ""),
-      sizeStr: formatFileSize(file.size),
-    });
-
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      const dataUrl = event.target?.result as string;
-      if (dataUrl) {
-        setImagePreview(dataUrl);
-        setItemType("image");
-        if (!title.trim()) {
-          setTitle(file.name.replace(/\.[^/.]+$/, ""));
-        }
-      }
-    };
-    reader.readAsDataURL(file);
+  const handlePicked = (type: ItemType) => (e: React.ChangeEvent<HTMLInputElement>) => {
+    const picked = e.target.files?.[0];
     e.target.value = "";
+    if (!picked) return;
+    setError(null);
+    setFile(picked);
+    setItemType(type);
   };
 
-  const handleDocChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = "";
-    if (!file) return;
-    if (file.size > MAX_FILE_BYTES) {
-      setCaptureError(
-        `${file.name} is ${formatFileSize(file.size)}. Files up to 25 MB can be stored.`,
-      );
-      return;
-    }
-    setCaptureError(null);
-    setPendingFile(file);
-    setItemType("file");
+  const clearFile = () => {
+    setFile(null);
+    setItemType("note");
   };
 
   return (
@@ -211,31 +148,28 @@ export const QuickCaptureBar: React.FC<QuickCaptureBarProps> = ({
       className={cn(
         "bg-vault-card transition-shadow",
         // Phone: parked at the bottom edge, clear of the home indicator.
-        "fixed inset-x-0 bottom-0 z-30 px-3 pt-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))] shadow-[0_-8px_24px_rgba(9,10,13,0.5)]",
+        "fixed inset-x-0 bottom-0 z-30 px-3 pt-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))] shadow-[0_-8px_24px_rgba(0,0,0,0.35)]",
         // Anything wider: back in the flow above the list.
-        "sm:static sm:rounded-xl sm:px-3 sm:py-2 sm:mb-4 sm:shadow-none sm:ring-1 sm:ring-vault-border sm:focus-within:ring-vault-border-active",
+        "sm:static sm:mx-2 sm:rounded-xl sm:pl-4 sm:pr-2 sm:py-2 sm:shadow-none sm:bg-vault-elevated sm:border sm:border-transparent sm:focus-within:border-vault-border-active",
       )}
     >
-      {/* Hidden File Input */}
       <input
-        ref={fileInputRef}
+        ref={photoInputRef}
         type="file"
         accept="image/png,image/jpeg,image/webp,image/gif"
-        onChange={handleFileChange}
+        onChange={handlePicked("image")}
         className="hidden"
       />
-      <input ref={docInputRef} type="file" onChange={handleDocChange} className="hidden" />
+      <input ref={fileInputRef} type="file" onChange={handlePicked("file")} className="hidden" />
 
       <form
         onSubmit={handleCapture}
-        className="flex flex-wrap items-center gap-2 sm:flex-nowrap sm:gap-2.5"
+        className="flex flex-wrap items-center gap-2 sm:flex-nowrap sm:items-start sm:gap-2.5"
       >
-        <Sparkles className="hidden sm:block w-3.5 h-3.5 text-vault-muted select-none shrink-0" />
-
         {/* Our own control, not the platform's: a native select drops a
             system-styled menu into the middle of the design. */}
         <div
-          className="order-1 sm:order-none flex items-center gap-0.5 shrink-0"
+          className="order-1 sm:order-2 flex items-center gap-0.5 shrink-0"
           role="group"
           aria-label="What are you capturing?"
         >
@@ -245,18 +179,16 @@ export const QuickCaptureBar: React.FC<QuickCaptureBarProps> = ({
               type="button"
               aria-pressed={itemType === t.value}
               onClick={() => {
+                if (t.value !== itemType) setFile(null);
                 setItemType(t.value);
-                if (t.value !== "file") setPendingFile(null);
-                if (t.value === "image") {
-                  fileInputRef.current?.click();
-                } else if (t.value === "file") {
-                  docInputRef.current?.click();
-                }
+                setError(null);
+                if (t.value === "image" || t.value === "file") openPicker(t.value);
+                else inputRef.current?.focus();
               }}
               className={cn(
-                "h-7 px-2.5 rounded-lg text-xs transition-colors cursor-pointer",
+                "h-9 sm:h-8 px-2.5 rounded-lg text-sm transition-colors cursor-pointer",
                 itemType === t.value
-                  ? "bg-vault-elevated text-vault-primary font-medium"
+                  ? "bg-vault-overlay text-vault-primary"
                   : "text-vault-muted hover:text-vault-secondary",
               )}
             >
@@ -264,102 +196,77 @@ export const QuickCaptureBar: React.FC<QuickCaptureBarProps> = ({
             </button>
           ))}
         </div>
-        {/* Unified rapid capture input */}
-        <input
+
+        <textarea
           ref={inputRef}
-          type="text"
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          placeholder={
-            itemType === "ticker"
-              ? "Ticker symbol — NVDA, BTC…"
-              : itemType === "link"
-                ? "Paste a link…"
-                : itemType === "image"
-                  ? "Choose a photo, or paste one…"
-                  : itemType === "file"
-                    ? pendingFile
-                      ? "Name it, or leave it as the file name…"
-                      : "Choose a PDF, spreadsheet, any file…"
-                    : "Capture a thought, a link, a ticker…"
-          }
-          className="order-3 sm:order-none basis-full sm:basis-auto flex-1 min-w-0 h-8 sm:h-auto bg-vault-elevated sm:bg-transparent rounded-lg sm:rounded-none px-2.5 sm:px-0 text-[0.8125rem] text-vault-primary placeholder:text-vault-subtle focus:outline-none"
-          disabled={isSubmitting}
+          rows={1}
+          value={text}
+          onChange={(e) => {
+            setText(e.target.value);
+            if (error) setError(null);
+          }}
+          onKeyDown={(e) => {
+            // Enter captures; Shift+Enter starts a new line.
+            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              void handleCapture();
+            }
+          }}
+          enterKeyHint="send"
+          aria-label="Quick capture"
+          placeholder={CAPTURE_TYPES.find((t) => t.value === itemType)?.placeholder}
+          className="order-3 sm:order-1 basis-full sm:basis-auto flex-1 min-w-0 max-h-40 resize-none bg-vault-elevated sm:bg-transparent rounded-lg sm:rounded-none px-2.5 sm:px-0 py-2 sm:py-1.5 text-base sm:text-[0.9375rem] leading-5 text-vault-primary placeholder:text-vault-muted focus:outline-none scrollbar-none"
+          readOnly={isSubmitting}
         />
 
-        {/* Image preview badge if loaded */}
-        {imagePreview && (
-          <div className="order-1 sm:order-none flex items-center gap-1.5 px-2 py-1 rounded-lg bg-vault-elevated text-vault-primary text-xs shrink-0">
-            <img src={imagePreview} alt="Preview" className="w-4 h-4 rounded object-cover" />
-            <span className="max-w-[100px] truncate">{imageInfo?.name || "Photo attached"}</span>
+        {file && (
+          <div className="order-4 sm:order-1 flex items-center gap-1.5 h-8 px-2 rounded-lg bg-vault-overlay text-vault-primary text-sm min-w-0 shrink-0">
+            {previewUrl ? (
+              <img src={previewUrl} alt="" className="w-5 h-5 rounded object-cover" />
+            ) : (
+              <FileText className="w-3.5 h-3.5 text-vault-secondary shrink-0" />
+            )}
+            <span className="max-w-[9rem] truncate">{file.name}</span>
+            <span className="text-vault-muted">{formatFileSize(file.size)}</span>
             <button
               type="button"
-              onClick={() => {
-                setImagePreview(null);
-                setImageInfo(null);
-              }}
-              className="text-vault-secondary hover:text-vault-primary ml-1 p-1 -m-1 cursor-pointer text-xs"
-              title="Remove photo"
+              onClick={clearFile}
+              disabled={isSubmitting}
+              className="text-vault-secondary hover:text-vault-primary p-1 -mr-1 cursor-pointer"
+              aria-label="Remove"
             >
-              ×
+              <X className="w-3 h-3" />
             </button>
           </div>
         )}
 
-        {pendingFile && (
-          <div className="order-1 sm:order-none flex items-center gap-1.5 px-2 py-1 rounded-lg bg-vault-elevated text-vault-primary text-xs shrink-0">
-            <FileText className="w-3.5 h-3.5 text-vault-secondary" />
-            <span className="max-w-[140px] truncate">{pendingFile.name}</span>
-            <span className="text-vault-muted">{formatFileSize(pendingFile.size)}</span>
-            <button
-              type="button"
-              onClick={() => setPendingFile(null)}
-              className="text-vault-secondary hover:text-vault-primary ml-1 p-1 -m-1 cursor-pointer text-xs"
-              title="Remove file"
-            >
-              ×
-            </button>
-          </div>
-        )}
-
-        {/* Capture button */}
         <button
           type="submit"
-          disabled={isSubmitting || (!title.trim() && !imagePreview && !pendingFile)}
-          className="order-2 sm:order-none ml-auto sm:ml-0 h-8 sm:h-7 px-3 bg-vault-accent hover:bg-vault-accent-hover disabled:opacity-30 text-vault-ink rounded-lg text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1.5 shrink-0"
+          disabled={isSubmitting || (!text.trim() && !file)}
+          className="order-2 sm:order-3 ml-auto sm:ml-0 h-9 sm:h-8 px-3.5 bg-vault-accent hover:bg-vault-accent-hover disabled:bg-vault-overlay disabled:text-vault-muted text-vault-ink rounded-lg text-sm font-semibold transition-colors cursor-pointer flex items-center gap-1.5 shrink-0"
         >
           {isSubmitting ? (
             <>
-              <Loader2 className="w-3 h-3 animate-spin text-vault-ink" />
-              <span className="hidden sm:inline">Saving...</span>
+              <Loader2 className="w-3 h-3 animate-spin" />
+              <span>Saving</span>
             </>
-          ) : justSynced ? (
+          ) : justSaved ? (
             <>
-              <Check className="w-3.5 h-3.5 text-vault-ink" />
-              <span className="font-semibold">Saved</span>
+              <Check className="w-3.5 h-3.5" />
+              <span>Saved</span>
             </>
           ) : (
             <>
-              <span>Capture</span>
-              <CornerDownLeft className="hidden sm:block w-3 h-3" />
+              <span>Save</span>
             </>
           )}
         </button>
       </form>
 
-      {captureError && <div className="mt-2 text-xs text-vault-error">{captureError}</div>}
-
-      {/* Uploading progress status bar for large photos */}
-      {isSubmitting && itemType === "image" && (
-        <div className="mt-2 flex items-center justify-between text-xs text-vault-secondary">
-          <div className="flex items-center gap-1.5">
-            <Loader2 className="w-3 h-3 animate-spin text-vault-secondary" />
-            <span>Compressing and sending the photo…</span>
-          </div>
-          {imageInfo?.sizeStr && (
-            <span className="text-vault-secondary/80">{imageInfo.sizeStr}</span>
-          )}
-        </div>
+      {error && (
+        <p role="alert" className="mt-2 text-xs text-vault-error">
+          {error}
+        </p>
       )}
     </div>
   );

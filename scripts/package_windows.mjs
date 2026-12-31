@@ -154,7 +154,7 @@ paying a certificate authority, not a sign that something is wrong.
 
 - Windows and Android only. There is no iOS or macOS build.
 - Devices sync only while both are open on the same network.
-- Deleting a note is immediate and cannot be undone.
+- A delete can be undone for a few seconds, then it is gone from every device.
 `;
 
 fs.writeFileSync(releaseNotesPath, releaseNotesContent, "utf-8");

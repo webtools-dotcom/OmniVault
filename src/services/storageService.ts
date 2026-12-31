@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { Folder, ItemType, VaultItem, PeerInfo, MeshSyncState } from "../types";
+import { errorText } from "../utils/errorText";
 
 const STORAGE_KEY_FOLDERS = "omnivault_folders_v1";
 const STORAGE_KEY_ITEMS = "omnivault_items_v1";
@@ -15,19 +16,6 @@ const DUMMY_FOLDER_IDS = new Set([
   "fld-crypto",
   "fld-ideas",
 ]);
-const DUMMY_TITLES = new Set([
-  "OmniVault Offline Mesh Architecture",
-  "OmniVault Local Mesh Architecture",
-  "$NVDA",
-  "NVIDIA Corp ($NVDA)",
-  "Bitcoin ($BTC)",
-  "TradingView Advanced Financial Charts",
-  "TradingView Charts",
-  "Quick Capture & Hotkeys",
-  "Quick Capture Guide",
-  "Local-First Software Foundations",
-]);
-
 const STORAGE_KEY_PAIRED = "omnivault_paired";
 const STORAGE_KEY_AUTH_TOKEN = "omnivault_auth_token";
 const STORAGE_KEY_PEER_ID = "omnivault_peer_id";
@@ -139,14 +127,18 @@ function canUseHttpApi(): boolean {
 
 async function apiFetch<T>(path: string, options?: RequestInit): Promise<T | null> {
   if (!canUseHttpApi()) return null;
+  const auth = authHeaders();
   try {
     const res = await fetch(path, {
       ...options,
-      headers: { ...authHeaders(), ...(options?.headers || {}) },
+      headers: { ...auth, ...(options?.headers || {}) },
     });
     if (!res.ok) {
       console.warn(`HTTP ${res.status} from ${path}`);
-      if (res.status === 401) {
+      // Only a refusal of the credential held now counts. A request sent before
+      // pairing can be answered after it, and must not undo the pairing.
+      const token = auth["X-Auth-Token"];
+      if (res.status === 401 && token && token === authHeaders()["X-Auth-Token"]) {
         // The server no longer accepts this device. Drop the stale credential and
         // ask the app to prompt for re-pairing instead of showing an empty vault.
         try {
@@ -200,6 +192,20 @@ export class VaultWriteError extends Error {
   }
 }
 
+/**
+ * Runs a command against this device's own vault. A failure is thrown, never
+ * papered over: a write that lands anywhere else is lost, and a failed read
+ * must not look like an empty vault.
+ */
+async function vaultCommand<T>(command: string, args?: Record<string, unknown>): Promise<T> {
+  try {
+    return await invoke<T>(command, args);
+  } catch (err) {
+    console.error(`${command} failed:`, err);
+    throw new Error(errorText(err, "The vault could not do that. Try again."));
+  }
+}
+
 /** Fails a paired write rather than letting it degrade into a local-only copy. */
 function assertServerWrite<T>(result: T | null, operation: string): T {
   if (result === null || result === undefined) {
@@ -220,20 +226,7 @@ function getLocalFolders(): Folder[] {
       return DEFAULT_FOLDERS;
     }
     const parsed = JSON.parse(raw) as Folder[];
-    const cleaned = parsed.filter(
-      (f) =>
-        !DUMMY_FOLDER_IDS.has(f.id) &&
-        ![
-          "Research & Notes",
-          "Research & Architecture",
-          "SaaS Infrastructure",
-          "SaaS Architecture",
-          "Market Setups & Charts",
-          "Crypto Trends",
-          "Product Ideas",
-          "Product Roadmaps",
-        ].includes(f.name),
-    );
+    const cleaned = parsed.filter((f) => !DUMMY_FOLDER_IDS.has(f.id));
     if (cleaned.length !== parsed.length) {
       // Best-effort tidy-up of legacy demo rows; failing to persist it
       // loses nothing the user wrote.
@@ -252,11 +245,13 @@ function getLocalFolders(): Folder[] {
 // In an unpaired "Browse Local" session localStorage IS the vault, so a quota
 // failure here is lost data, not a cache miss. Surface it the same way a failed
 // server write is surfaced instead of reporting success the user cannot keep.
+// A paired client only keeps a copy here of what the server already holds, so
+// running out of room for the copy must not fail a write that succeeded.
 function saveLocalFolders(folders: Folder[]): void {
   try {
     localStorage.setItem(STORAGE_KEY_FOLDERS, JSON.stringify(folders));
   } catch {
-    throw new VaultWriteError("save folders on this device");
+    if (!StorageService.isPaired()) throw new VaultWriteError("save folders on this device");
   }
 }
 
@@ -267,9 +262,7 @@ function getLocalItems(): VaultItem[] {
       return DEFAULT_ITEMS;
     }
     const parsed = JSON.parse(raw) as VaultItem[];
-    const cleaned = parsed.filter(
-      (item) => !DUMMY_ITEM_IDS.has(item.id) && !DUMMY_TITLES.has(item.title),
-    );
+    const cleaned = parsed.filter((item) => !DUMMY_ITEM_IDS.has(item.id));
     if (cleaned.length !== parsed.length) {
       // Best-effort tidy-up of legacy demo rows; failing to persist it
       // loses nothing the user wrote.
@@ -289,9 +282,12 @@ function saveLocalItems(items: VaultItem[]): void {
   try {
     localStorage.setItem(STORAGE_KEY_ITEMS, JSON.stringify(items));
   } catch {
-    throw new VaultWriteError("save this item on this device");
+    if (!StorageService.isPaired()) throw new VaultWriteError("save this item on this device");
   }
 }
+
+/** Uploads travel as base64 inside a 50 MB request, so this leaves headroom. */
+const MAX_FILE_BYTES = 25 * 1024 * 1024;
 
 // Unified Storage API
 export const StorageService = {
@@ -321,7 +317,7 @@ export const StorageService = {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           pin: cleanPin,
-          device_name: deviceName || "Tablet Peer",
+          device_name: deviceName || "A browser",
         }),
       });
       if (!res.ok) {
@@ -329,9 +325,15 @@ export const StorageService = {
         return { success: false, error: errJson.error || "Failed to authenticate PIN" };
       }
       const data = await res.json();
+      // Written here before pairing. The first read from the server replaces the
+      // local list, so these have to be handed over now or they are gone.
+      const unsent = getLocalItems().filter((i) => i.id.startsWith("item-") && !i.is_deleted);
       localStorage.setItem(STORAGE_KEY_PAIRED, "true");
       if (data.auth_token) localStorage.setItem(STORAGE_KEY_AUTH_TOKEN, data.auth_token);
       if (data.device_id) localStorage.setItem(STORAGE_KEY_PEER_ID, data.device_id);
+      for (const i of unsent.reverse()) {
+        await StorageService.createItem(null, i.item_type, i.title, i.content, i.metadata);
+      }
       return { success: true };
     } catch (err) {
       return {
@@ -464,7 +466,7 @@ export const StorageService = {
         await invoke("pair_with_peer_cmd", { peerIp: ip, peerPort: port, pin });
         return { success: true };
       } catch (err) {
-        return { success: false, error: err instanceof Error ? err.message : String(err) };
+        return { success: false, error: errorText(err, "Could not connect. Try again.") };
       }
     } else {
       return this.pairDevice(pin);
@@ -485,7 +487,7 @@ export const StorageService = {
       });
       return { success: true };
     } catch (err) {
-      return { success: false, error: err instanceof Error ? err.message : String(err) };
+      return { success: false, error: errorText(err, "Could not connect. Try again.") };
     }
   },
 
@@ -512,11 +514,7 @@ export const StorageService = {
   // -------------------------------------------------------------------------
   async getFolders(): Promise<Folder[]> {
     if (isTauriEnvironment()) {
-      try {
-        return await invoke<Folder[]>("list_folders_cmd");
-      } catch (err) {
-        console.warn("Tauri invoke failed, falling back to local storage:", err);
-      }
+      return await vaultCommand<Folder[]>("list_folders_cmd");
     } else {
       const serverFolders = await apiFetch<Folder[]>("/api/folders");
       if (serverFolders && Array.isArray(serverFolders)) {
@@ -533,15 +531,11 @@ export const StorageService = {
     color: string | null = "#2F81F7",
   ): Promise<Folder> {
     if (isTauriEnvironment()) {
-      try {
-        return await invoke<Folder>("create_folder_cmd", {
-          name,
-          parentId,
-          color,
-        });
-      } catch (err) {
-        console.warn("Tauri invoke failed, falling back to local storage:", err);
-      }
+      return await vaultCommand<Folder>("create_folder_cmd", {
+        name,
+        parentId,
+        color,
+      });
     } else {
       const serverFolder = assertServerWrite(
         await apiFetch<Folder>("/api/folders", {
@@ -577,14 +571,10 @@ export const StorageService = {
 
   async renameFolder(folderId: string, newName: string): Promise<Folder> {
     if (isTauriEnvironment()) {
-      try {
-        return await invoke<Folder>("rename_folder_cmd", {
-          id: folderId,
-          name: newName,
-        });
-      } catch (err) {
-        console.warn("Tauri invoke failed, falling back to local storage:", err);
-      }
+      return await vaultCommand<Folder>("rename_folder_cmd", {
+        id: folderId,
+        name: newName,
+      });
     } else {
       const serverFolder = assertServerWrite(
         await apiFetch<Folder>("/api/folders/rename", {
@@ -613,14 +603,10 @@ export const StorageService = {
 
   async moveFolder(folderId: string, newParentId: string | null): Promise<Folder> {
     if (isTauriEnvironment()) {
-      try {
-        return await invoke<Folder>("move_folder_cmd", {
-          id: folderId,
-          parentId: newParentId,
-        });
-      } catch (err) {
-        console.warn("Tauri invoke failed, falling back to local storage:", err);
-      }
+      return await vaultCommand<Folder>("move_folder_cmd", {
+        id: folderId,
+        parentId: newParentId,
+      });
     } else {
       const serverFolder = assertServerWrite(
         await apiFetch<Folder>("/api/folders/move", {
@@ -649,12 +635,8 @@ export const StorageService = {
 
   async deleteFolder(folderId: string): Promise<void> {
     if (isTauriEnvironment()) {
-      try {
-        await invoke("delete_folder_cmd", { id: folderId });
-        return;
-      } catch (err) {
-        console.warn("Tauri invoke failed, falling back to local storage:", err);
-      }
+      await vaultCommand("delete_folder_cmd", { id: folderId });
+      return;
     } else {
       assertServerWrite(
         await apiFetch<{ status: string }>("/api/folders/delete", {
@@ -789,6 +771,30 @@ export const StorageService = {
     }
   },
 
+  /** Adds a file the person picked, pasted or dropped: a photo, or a document kept as-is. */
+  async addFile(file: File, folderId: string | null, title?: string): Promise<VaultItem> {
+    if (file.size > MAX_FILE_BYTES) {
+      throw new Error(`${file.name} is over 25 MB, the most one file can be.`);
+    }
+    const isPhoto = /^image\/(png|jpe?g|webp|gif)$/.test(file.type);
+    const name = title?.trim() || (isPhoto ? file.name.replace(/\.[^/.]+$/, "") : file.name);
+    const uploaded = await StorageService.uploadMedia(file, {
+      folderId,
+      title: name,
+      fileName: isPhoto ? undefined : file.name,
+    });
+    if (uploaded?.item) return uploaded.item;
+    // Only an unpaired browser gets here. It can keep a photo, but not a document.
+    if (!isPhoto) throw new Error("Files need the desktop app, or a browser paired with it.");
+    const dataUrl = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result as string);
+      reader.onerror = () => reject(new Error("That photo could not be read."));
+      reader.readAsDataURL(file);
+    });
+    return StorageService.createItem(folderId, "image", name, dataUrl);
+  },
+
   // -------------------------------------------------------------------------
   // Vault Items (Quick Inbox & Folder Items)
   // -------------------------------------------------------------------------
@@ -797,36 +803,28 @@ export const StorageService = {
     if (typeof window !== "undefined" && !hasRunDataUrlMigration) {
       hasRunDataUrlMigration = true;
       setTimeout(() => {
-        try {
-          const items = getLocalItems();
-          for (const item of items) {
-            if (item.item_type === "image" && item.content.startsWith("data:")) {
-              StorageService.uploadMedia(item.content, {
-                itemId: item.id,
-                folderId: item.folder_id,
-                title: item.title,
+        const items = getLocalItems();
+        for (const item of items) {
+          if (item.item_type === "image" && item.content.startsWith("data:")) {
+            StorageService.uploadMedia(item.content, {
+              itemId: item.id,
+              folderId: item.folder_id,
+              title: item.title,
+            })
+              .then((res) => {
+                if (res && res.url) {
+                  item.content = res.url;
+                  saveLocalItems(items);
+                }
               })
-                .then((res) => {
-                  if (res && res.url) {
-                    item.content = res.url;
-                    saveLocalItems(items);
-                  }
-                })
-                .catch(() => {});
-            }
+              .catch(() => {});
           }
-        } catch {
-          // ignore
         }
       }, 500);
     }
 
     if (isTauriEnvironment()) {
-      try {
-        return await invoke<VaultItem[]>("list_inbox_items_cmd");
-      } catch (err) {
-        console.warn("Tauri invoke failed, falling back to local storage:", err);
-      }
+      return await vaultCommand<VaultItem[]>("list_inbox_items_cmd");
     } else {
       const serverItems = await apiFetch<VaultItem[]>("/api/items/inbox");
       if (serverItems && Array.isArray(serverItems)) {
@@ -845,11 +843,7 @@ export const StorageService = {
 
   async getFolderItems(folderId: string): Promise<VaultItem[]> {
     if (isTauriEnvironment()) {
-      try {
-        return await invoke<VaultItem[]>("list_folder_items_cmd", { folderId });
-      } catch (err) {
-        console.warn("Tauri invoke failed, falling back to local storage:", err);
-      }
+      return await vaultCommand<VaultItem[]>("list_folder_items_cmd", { folderId });
     } else {
       const serverItems = await apiFetch<VaultItem[]>(
         `/api/items?folder_id=${encodeURIComponent(folderId)}`,
@@ -858,6 +852,9 @@ export const StorageService = {
         return serverItems;
       }
     }
+    // Only the inbox is cached for a paired client, so a dropped connection here
+    // would read as an empty folder.
+    if (StorageService.isPaired()) throw new Error("The folder could not be loaded.");
     const items = getLocalItems();
     return items
       .filter((item) => item.folder_id === folderId && !item.is_deleted)
@@ -876,35 +873,18 @@ export const StorageService = {
   ): Promise<VaultItem> {
     // If it's an image and contains a raw base64 data URL, upload to disk storage first
     if (itemType === "image" && content.startsWith("data:")) {
-      try {
-        const uploadRes = await StorageService.uploadMedia(content, {
-          folderId,
-          title,
-        });
-        if (uploadRes) {
-          if (uploadRes.item) {
-            return uploadRes.item;
-          }
-          if (uploadRes.url) {
-            content = uploadRes.url;
-          }
-        }
-      } catch (err) {
-        console.warn("Auto-upload of data URL during createItem failed:", err);
-      }
+      const uploaded = await StorageService.uploadMedia(content, { folderId, title });
+      if (uploaded?.item) return uploaded.item;
+      if (uploaded?.url) content = uploaded.url;
     }
     if (isTauriEnvironment()) {
-      try {
-        return await invoke<VaultItem>("create_item_cmd", {
-          folderId,
-          itemType,
-          title,
-          content,
-          metadata,
-        });
-      } catch (err) {
-        console.warn("Tauri invoke failed, falling back to local storage:", err);
-      }
+      return await vaultCommand<VaultItem>("create_item_cmd", {
+        folderId,
+        itemType,
+        title,
+        content,
+        metadata,
+      });
     } else {
       const serverItem = assertServerWrite(
         await apiFetch<VaultItem>("/api/items", {
@@ -956,16 +936,12 @@ export const StorageService = {
     metadata: string | null = null,
   ): Promise<VaultItem> {
     if (isTauriEnvironment()) {
-      try {
-        return await invoke<VaultItem>("update_item_cmd", {
-          id: itemId,
-          title,
-          content,
-          metadata,
-        });
-      } catch (err) {
-        console.warn("Tauri invoke failed, falling back to local storage:", err);
-      }
+      return await vaultCommand<VaultItem>("update_item_cmd", {
+        id: itemId,
+        title,
+        content,
+        metadata,
+      });
     } else {
       const serverItem = assertServerWrite(
         await apiFetch<VaultItem>("/api/items/update", {
@@ -993,7 +969,7 @@ export const StorageService = {
 
     item.title = title.trim();
     item.content = content.trim();
-    item.metadata = metadata;
+    item.metadata = metadata ?? item.metadata;
     item.updated_at = Date.now();
     saveLocalItems(items);
     return item;
@@ -1001,14 +977,10 @@ export const StorageService = {
 
   async moveItem(itemId: string, newFolderId: string | null): Promise<VaultItem> {
     if (isTauriEnvironment()) {
-      try {
-        return await invoke<VaultItem>("move_item_cmd", {
-          id: itemId,
-          folderId: newFolderId,
-        });
-      } catch (err) {
-        console.warn("Tauri invoke failed, falling back to local storage:", err);
-      }
+      return await vaultCommand<VaultItem>("move_item_cmd", {
+        id: itemId,
+        folderId: newFolderId,
+      });
     } else {
       const serverItem = assertServerWrite(
         await apiFetch<VaultItem>("/api/items/move", {
@@ -1040,11 +1012,7 @@ export const StorageService = {
 
   async togglePinItem(itemId: string): Promise<VaultItem> {
     if (isTauriEnvironment()) {
-      try {
-        return await invoke<VaultItem>("toggle_pin_item_cmd", { id: itemId });
-      } catch (err) {
-        console.warn("Tauri invoke failed, falling back to local storage:", err);
-      }
+      return await vaultCommand<VaultItem>("toggle_pin_item_cmd", { id: itemId });
     } else {
       const serverItem = assertServerWrite(
         await apiFetch<VaultItem>("/api/items/toggle-pin", {
@@ -1073,12 +1041,8 @@ export const StorageService = {
 
   async deleteItem(itemId: string): Promise<void> {
     if (isTauriEnvironment()) {
-      try {
-        await invoke("delete_item_cmd", { id: itemId });
-        return;
-      } catch (err) {
-        console.warn("Tauri invoke failed, falling back to local storage:", err);
-      }
+      await vaultCommand("delete_item_cmd", { id: itemId });
+      return;
     } else {
       assertServerWrite(
         await apiFetch<{ status: string }>("/api/items/delete", {
@@ -1097,6 +1061,48 @@ export const StorageService = {
       item.updated_at = Date.now();
       saveLocalItems(items);
     }
+  },
+
+  /** Undoes a delete. */
+  async restoreItem(itemId: string): Promise<void> {
+    if (isTauriEnvironment()) {
+      await vaultCommand("restore_item_cmd", { id: itemId });
+      return;
+    }
+    assertServerWrite(
+      await apiFetch<{ status: string }>("/api/items/restore", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: itemId }),
+      }),
+      "restore note",
+    );
+    const items = getLocalItems();
+    const item = items.find((i) => i.id === itemId);
+    if (item) {
+      item.is_deleted = false;
+      item.updated_at = Date.now();
+      saveLocalItems(items);
+    }
+  },
+
+  /** Finds text anywhere in the vault, whatever folder it is in. */
+  async searchItems(query: string): Promise<VaultItem[]> {
+    if (isTauriEnvironment()) {
+      return vaultCommand<VaultItem[]>("search_items_cmd", { query });
+    }
+    const found = await apiFetch<VaultItem[]>("/api/items/search", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ query }),
+    });
+    if (Array.isArray(found)) return found;
+    const q = query.trim().toLowerCase();
+    return getLocalItems().filter((i) => {
+      if (i.is_deleted) return false;
+      const isMedia = i.item_type === "image" || i.item_type === "file";
+      return i.title.toLowerCase().includes(q) || (!isMedia && i.content.toLowerCase().includes(q));
+    });
   },
 
   async getLanConnectionInfo(): Promise<{

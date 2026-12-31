@@ -1216,6 +1216,63 @@ fn handle_connection(
         return Ok(());
     }
 
+    if path == "/api/items/restore" && method == "POST" {
+        let req = match serde_json::from_slice::<IdRequest>(&body) {
+            Ok(r) => r,
+            Err(err) => {
+                let err_json =
+                    serde_json::json!({ "error": format!("Invalid JSON payload: {}", err) });
+                send_response(
+                    &mut stream,
+                    400,
+                    "Bad Request",
+                    "application/json",
+                    &err_json.to_string().into_bytes(),
+                    &[],
+                )?;
+                return Ok(());
+            }
+        };
+        let mut conn = lock_recover(&db);
+        match storage::restore_item(&mut conn, &req.id, device_id) {
+            Ok(()) => {
+                send_response(
+                    &mut stream,
+                    200,
+                    "OK",
+                    "application/json",
+                    b"{\"status\":\"restored\"}",
+                    &[],
+                )?;
+            }
+            Err(e) => {
+                let err_json = serde_json::json!({ "error": e.to_string() });
+                send_response(
+                    &mut stream,
+                    400,
+                    "Bad Request",
+                    "application/json",
+                    &err_json.to_string().into_bytes(),
+                    &[],
+                )?;
+            }
+        }
+        return Ok(());
+    }
+
+    if path == "/api/items/search" && method == "POST" {
+        // POST so the words searched for never land in a URL.
+        let text = serde_json::from_slice::<serde_json::Value>(&body)
+            .ok()
+            .and_then(|v| v.get("query").and_then(|q| q.as_str()).map(str::to_string))
+            .unwrap_or_default();
+        let conn = lock_recover(&db);
+        let items = storage::search_items(&conn, &text).unwrap_or_default();
+        let json = serde_json::to_vec(&items).unwrap_or_default();
+        send_response(&mut stream, 200, "OK", "application/json", &json, &[])?;
+        return Ok(());
+    }
+
     if path == "/api/items/move" && method == "POST" {
         let req = match serde_json::from_slice::<MoveItemRequest>(&body) {
             Ok(r) => r,

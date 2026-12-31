@@ -2,23 +2,14 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Self-hosted so the vault renders identically with the Wi-Fi off. Both faces
-   are SIL OFL; see public/fonts/OFL-NOTICE.txt. Latin subset only — the whole
-   type system costs 70 KB. */
+/* Self-hosted so the vault renders identically with the Wi-Fi off. SIL OFL; see
+   public/fonts/OFL-NOTICE.txt. Latin subset only. */
 @font-face {
   font-family: "Archivo";
   font-style: normal;
   font-weight: 100 900;
   font-display: swap;
   src: url("/fonts/archivo-latin.woff2") format("woff2");
-}
-
-@font-face {
-  font-family: "Fraunces";
-  font-style: normal;
-  font-weight: 100 900;
-  font-display: swap;
-  src: url("/fonts/fraunces-latin.woff2") format("woff2");
 }
 
 :root {
@@ -42,8 +33,8 @@ html {
 
 /* Browser surfaces are part of the palette, not the browser's to choose. */
 ::selection {
-  background-color: #2e3039;
-  color: #e9eaef;
+  background-color: #5c4a1c;
+  color: #f2f2f0;
 }
 
 ::-webkit-scrollbar {
@@ -56,19 +47,19 @@ html {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #262832;
+  background: #434547;
   border: 3px solid transparent;
   background-clip: padding-box;
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #33353f;
+  background: #56585a;
   background-clip: padding-box;
 }
 
 :focus-visible {
-  outline: 2px solid #9aa0b4;
+  outline: 2px solid #f0be4a;
   outline-offset: 2px;
   border-radius: 6px;
 }
@@ -79,9 +70,9 @@ body {
   font-family: "Archivo", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
   /* Tabular figures so times, counts and prices line up. */
   font-variant-numeric: tabular-nums;
-  background-color: #0d0e11;
-  color: #e9eaef;
-  caret-color: #e9eaef;
+  background-color: #1b1c1d;
+  color: #f2f2f0;
+  caret-color: #f2f2f0;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   touch-action: manipulation;
@@ -94,17 +85,15 @@ body {
 
 /* Prose links carry an underline rather than a colour, so a link reads as a
    link without adding a hue the palette does not have. */
-.prose a,
 .vault-prose a {
-  color: #e9eaef;
+  color: #f2f2f0;
   text-decoration: underline;
-  text-decoration-color: #4a4d5a;
+  text-decoration-color: #77797a;
   text-underline-offset: 3px;
 }
 
-.prose a:hover,
 .vault-prose a:hover {
-  text-decoration-color: #9aa0b4;
+  text-decoration-color: #f0be4a;
 }
 
 /* Fluid responsive helpers */

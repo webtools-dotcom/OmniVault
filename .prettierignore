@@ -1,5 +1,6 @@
 dist/
 release/
+omnivault-film/
 node_modules/
 src-tauri/
 package-lock.json

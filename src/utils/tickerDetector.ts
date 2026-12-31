@@ -81,13 +81,13 @@ const STOP_WORDS = new Set([
 
 /**
  * Extracts stock and crypto tickers from text.
- * Matches explicit cashtags ($NVDA) and exchange-prefixed or bare tickers.
+ * Matches explicit cashtags ($NVDA) and exchange-prefixed tickers.
  */
 export function extractTickers(text: string): DetectedTicker[] {
   if (!text) return [];
 
-  // Match $SYMBOL or NASDAQ:SYMBOL or standalone capitalized 2-5 letter tickers
-  const regex = /(?:\$([A-Z0-9]{2,6})\b)|(?:\b(?:NASDAQ|NYSE|AMEX):([A-Z]{1,5})\b)/g;
+  // $SYMBOL or NASDAQ:SYMBOL. A symbol starts with a letter: "$100" is money.
+  const regex = /(?:\$([A-Z][A-Z0-9]{0,9})\b)|(?:\b(?:NASDAQ|NYSE|AMEX):([A-Z]{1,5})\b)/g;
   const found = new Map<string, DetectedTicker>();
   let match: RegExpExecArray | null;
 

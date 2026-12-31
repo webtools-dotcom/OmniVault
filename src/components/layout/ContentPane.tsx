@@ -1,8 +1,10 @@
-import React from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Menu, PanelLeft, Search, X } from "lucide-react";
 import { BreadcrumbItem } from "../../types";
 import { Breadcrumbs } from "./Breadcrumbs";
 import { cn } from "../../utils/cn";
+
+const SEARCH_HINT = /Mac|iPhone|iPad/.test(navigator.userAgent) ? "⌘K" : "Ctrl K";
 
 export interface ContentPaneProps {
   breadcrumbs: BreadcrumbItem[];
@@ -10,13 +12,10 @@ export interface ContentPaneProps {
   isSidebarOpen: boolean;
   onToggleSidebar: () => void;
   isMobile: boolean;
-  title: string;
   itemCount: number;
   searchQuery: string;
   onSearchChange: (query: string) => void;
   headerActions?: React.ReactNode;
-  streamFilter?: "stream" | "notes" | "markets";
-  onStreamFilterChange?: (filter: "stream" | "notes" | "markets") => void;
   children: React.ReactNode;
 }
 
@@ -26,128 +25,125 @@ export const ContentPane: React.FC<ContentPaneProps> = ({
   isSidebarOpen,
   onToggleSidebar,
   isMobile,
-  title: _title,
   itemCount,
   searchQuery,
   onSearchChange,
   headerActions,
-  streamFilter = "stream",
-  onStreamFilterChange,
   children,
 }) => {
-  const searchInputRef = React.useRef<HTMLInputElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  /** Below the desktop width, search is a row that opens on demand. */
+  const [isSearchRowOpen, setIsSearchRowOpen] = useState(false);
 
-  React.useEffect(() => {
+  const openSearch = () => {
+    setIsSearchRowOpen(true);
+    // After the row has rendered, if this opened it.
+    setTimeout(() => searchInputRef.current?.focus(), 0);
+  };
+  const closeSearch = () => {
+    setIsSearchRowOpen(false);
+    onSearchChange("");
+  };
+
+  useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
-        searchInputRef.current?.focus();
+        openSearch();
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, []);
 
+  const search = (
+    <div className={cn("relative shrink", isMobile ? "flex-1" : "w-52 xl:w-72")}>
+      <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-vault-muted pointer-events-none" />
+      <input
+        ref={searchInputRef}
+        type="text"
+        value={searchQuery}
+        onChange={(e) => onSearchChange(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key !== "Escape") return;
+          onSearchChange("");
+          e.currentTarget.blur();
+        }}
+        aria-label="Search the whole vault"
+        placeholder="Search everything…"
+        className={cn(
+          "w-full pl-8 bg-vault-elevated border border-transparent rounded-lg text-vault-primary placeholder:text-vault-muted focus:outline-none focus:border-vault-border-active transition-colors",
+          isMobile ? "h-10 pr-8 text-base" : "h-8 pr-14 text-sm",
+        )}
+      />
+      {searchQuery ? (
+        <button
+          type="button"
+          onClick={() => {
+            onSearchChange("");
+            searchInputRef.current?.focus();
+          }}
+          className="absolute right-1.5 top-1/2 -translate-y-1/2 text-vault-muted hover:text-vault-secondary p-1 cursor-pointer"
+          aria-label="Clear search"
+        >
+          <X className="w-3 h-3" />
+        </button>
+      ) : (
+        !isMobile && (
+          <kbd className="absolute right-2 top-1/2 -translate-y-1/2 font-sans text-xs text-vault-subtle pointer-events-none">
+            {SEARCH_HINT}
+          </kbd>
+        )
+      )}
+    </div>
+  );
+
   return (
     <main className="flex-1 flex flex-col min-w-0 bg-vault-bg overflow-hidden">
-      {/* Top Header / Navigation Bar */}
-      <header className="h-14 px-4 flex items-center justify-between gap-3 shrink-0 bg-vault-bg z-10 select-none">
-        {/* Left: Sidebar Toggle & Location Breadcrumbs */}
+      <header className="h-14 px-4 sm:px-6 flex items-center justify-between gap-3 shrink-0 bg-vault-bg z-10 select-none">
+        {/* Left: sidebar toggle and where you are */}
         <div className="flex items-center gap-2 min-w-0">
           {(!isSidebarOpen || isMobile) && (
             <button
+              type="button"
               onClick={onToggleSidebar}
-              title="Open Sidebar (Ctrl+B)"
+              title="Open sidebar (Ctrl+B)"
               aria-label="Open sidebar"
-              className="w-6.5 h-6.5 flex items-center justify-center rounded-md text-vault-secondary hover:text-vault-primary hover:bg-vault-primary/[0.06] transition-colors shrink-0 cursor-pointer"
+              className={cn(
+                "flex items-center justify-center rounded-md text-vault-secondary hover:text-vault-primary hover:bg-vault-primary/[0.06] transition-colors shrink-0 cursor-pointer",
+                isMobile ? "w-9 h-9 -ml-2" : "w-6.5 h-6.5",
+              )}
             >
-              {isMobile ? <Menu className="w-3.5 h-3.5" /> : <PanelLeft className="w-3.5 h-3.5" />}
+              {isMobile ? <Menu className="w-4 h-4" /> : <PanelLeft className="w-3.5 h-3.5" />}
             </button>
           )}
-
           <Breadcrumbs items={breadcrumbs} onNavigateHome={onNavigateHome} />
-
-          <span className="text-xs text-vault-subtle shrink-0 hidden md:inline-block">
-            {itemCount}
-          </span>
+          <span className="text-sm text-vault-muted shrink-0">{itemCount}</span>
         </div>
 
-        {/* Center: Segmented Switcher [ Stream | Notes | Markets ] */}
-        {onStreamFilterChange && (
-          <div className="hidden md:flex items-center bg-vault-card p-0.5 rounded-lg border border-white/[0.08] shadow-xs">
-            <button
-              type="button"
-              onClick={() => onStreamFilterChange("stream")}
-              className={cn(
-                "px-2.5 py-0.5 rounded-md text-xs font-medium transition-all cursor-pointer",
-                streamFilter === "stream"
-                  ? "bg-vault-primary/[0.08] text-vault-primary shadow-xs font-semibold"
-                  : "text-vault-secondary hover:text-vault-primary",
-              )}
-            >
-              Stream
-            </button>
-            <button
-              type="button"
-              onClick={() => onStreamFilterChange("notes")}
-              className={cn(
-                "px-2.5 py-0.5 rounded-md text-xs font-medium transition-all cursor-pointer",
-                streamFilter === "notes"
-                  ? "bg-vault-primary/[0.08] text-vault-primary shadow-xs font-semibold"
-                  : "text-vault-secondary hover:text-vault-primary",
-              )}
-            >
-              Notes
-            </button>
-            <button
-              type="button"
-              onClick={() => onStreamFilterChange("markets")}
-              className={cn(
-                "px-2.5 py-0.5 rounded-md text-xs font-medium transition-all cursor-pointer",
-                streamFilter === "markets"
-                  ? "bg-vault-primary/[0.08] text-vault-primary shadow-xs font-semibold"
-                  : "text-vault-secondary hover:text-vault-primary",
-              )}
-            >
-              Markets
-            </button>
-          </div>
-        )}
-
-        {/* Right: Quick Search & Action Buttons */}
         <div className="flex items-center gap-2 shrink-0">
-          <div className="relative hidden sm:block w-32 md:w-36 lg:w-52 shrink">
-            <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-vault-muted pointer-events-none" />
-            <input
-              ref={searchInputRef}
-              type="text"
-              value={searchQuery}
-              onChange={(e) => onSearchChange(e.target.value)}
-              placeholder="Search..."
-              className="w-full h-7 pl-8 pr-7.5 bg-vault-card border border-white/[0.08] rounded-lg text-xs text-vault-primary placeholder:text-vault-muted focus:outline-none focus:border-vault-border-active/50 transition-colors font-sans"
-            />
-            {searchQuery ? (
-              <button
-                onClick={() => onSearchChange("")}
-                className="absolute right-1.5 top-1/2 -translate-y-1/2 text-vault-muted hover:text-vault-secondary p-0.5 cursor-pointer"
-                aria-label="Clear filter"
-              >
-                <X className="w-3 h-3" />
-              </button>
-            ) : (
-              <kbd className="absolute right-2 top-1/2 -translate-y-1/2 text-[0.667rem] text-vault-subtle bg-vault-primary/[0.03] px-1 py-0.2 rounded border border-white/[0.05] pointer-events-none">
-                ⌘K
-              </kbd>
-            )}
-          </div>
-
+          {isMobile ? (
+            <button
+              type="button"
+              onClick={isSearchRowOpen ? closeSearch : openSearch}
+              aria-label={isSearchRowOpen ? "Close search" : "Search"}
+              aria-expanded={isSearchRowOpen}
+              className="w-9 h-9 flex items-center justify-center rounded-lg text-vault-secondary hover:text-vault-primary transition-colors cursor-pointer"
+            >
+              {isSearchRowOpen ? <X className="w-3.5 h-3.5" /> : <Search className="w-3.5 h-3.5" />}
+            </button>
+          ) : (
+            search
+          )}
           {headerActions}
         </div>
       </header>
 
-      {/* Content Viewport */}
-      <div className="flex-1 overflow-y-auto p-2.5 sm:p-3.5 lg:p-4">
-        <div className="w-full h-full pb-24 sm:pb-0">{children}</div>
+      {isMobile && isSearchRowOpen && <div className="px-4 pb-2.5 flex shrink-0">{search}</div>}
+
+      {/* The bottom padding clears the capture bar, which a phone pins there. */}
+      <div className="flex-1 overflow-y-auto px-2 pt-1 sm:px-4 sm:pb-6">
+        <div className="w-full pb-32 sm:pb-0">{children}</div>
       </div>
     </main>
   );

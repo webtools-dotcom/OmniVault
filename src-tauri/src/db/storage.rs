@@ -454,11 +454,18 @@ pub fn update_item(
     let now = next_write_timestamp(conn);
     let tx = conn.transaction()?;
 
-    tx.execute(
-        "UPDATE vault_items SET title = ?1, content = ?2, metadata = ?3, updated_at = ?4
+    // No metadata means "unchanged": the editor only knows the title and body,
+    // and must not erase what a ticker, link or file recorded about itself.
+    let changed = tx.execute(
+        "UPDATE vault_items SET title = ?1, content = ?2, metadata = COALESCE(?3, metadata), updated_at = ?4
          WHERE id = ?5 AND is_deleted = 0",
         params![title, content, metadata, now, item_id],
     )?;
+    // Deleted meanwhile, here or on another device. Reporting success would
+    // discard the edit silently.
+    if changed == 0 {
+        return Err(rusqlite::Error::QueryReturnedNoRows);
+    }
 
     let item = tx.query_row(
         "SELECT id, folder_id, item_type, title, content, metadata, is_pinned, is_archived, is_deleted, created_at, updated_at
@@ -668,6 +675,78 @@ pub fn delete_item(conn: &mut Connection, item_id: &str, device_id: &str) -> Res
 
     tx.commit()?;
     Ok(())
+}
+
+/// Undoes `delete_item`. An item whose folder has gone in the meantime comes
+/// back in the Quick Inbox, where it can be seen.
+pub fn restore_item(conn: &mut Connection, item_id: &str, device_id: &str) -> Result<()> {
+    let now = next_write_timestamp(conn);
+    let tx = conn.transaction()?;
+
+    tx.execute(
+        "UPDATE vault_items SET is_deleted = 0, updated_at = ?1,
+            folder_id = (SELECT id FROM folders WHERE id = vault_items.folder_id AND is_deleted = 0)
+         WHERE id = ?2",
+        params![now, item_id],
+    )?;
+
+    let payload = item_snapshot_tx(&tx, item_id);
+    record_revision_tx(
+        &tx,
+        "vault_item",
+        item_id,
+        device_id,
+        "restored",
+        &payload,
+        now,
+    )?;
+
+    tx.commit()?;
+    Ok(())
+}
+
+/// Every live item whose title or text contains `query`, in any folder.
+/// Matched here rather than with `LIKE`, which only folds case for ASCII. The
+/// content of a photo or file is a media path, so only its title is searched.
+// ponytail: scans the whole vault; move to SQLite FTS5 if vaults reach tens of thousands of notes.
+pub fn search_items(conn: &Connection, query: &str) -> Result<Vec<VaultItem>> {
+    let needle = query.trim().to_lowercase();
+    if needle.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut stmt = conn.prepare(
+        "SELECT id, folder_id, item_type, title, content, metadata, is_pinned, is_archived, is_deleted, created_at, updated_at
+         FROM vault_items
+         WHERE is_deleted = 0 AND is_archived = 0
+         ORDER BY is_pinned DESC, updated_at DESC",
+    )?;
+    let rows = stmt.query_map([], |row| {
+        Ok(VaultItem {
+            id: row.get(0)?,
+            folder_id: row.get(1)?,
+            item_type: row.get(2)?,
+            title: row.get(3)?,
+            content: row.get(4)?,
+            metadata: row.get(5)?,
+            is_pinned: row.get::<_, i64>(6)? != 0,
+            is_archived: row.get::<_, i64>(7)? != 0,
+            is_deleted: row.get::<_, i64>(8)? != 0,
+            created_at: row.get(9)?,
+            updated_at: row.get(10)?,
+        })
+    })?;
+
+    let mut items = Vec::new();
+    for item in rows {
+        let item = item?;
+        let is_media = item.item_type == "image" || item.item_type == "file";
+        if item.title.to_lowercase().contains(&needle)
+            || (!is_media && item.content.to_lowercase().contains(&needle))
+        {
+            items.push(item);
+        }
+    }
+    Ok(items)
 }
 
 pub fn list_inbox_items(conn: &Connection) -> Result<Vec<VaultItem>> {
@@ -970,6 +1049,72 @@ mod tests {
         assert!(inbox_ids.contains(&item_parent.id));
         assert!(inbox_ids.contains(&item_sub.id));
         assert!(inbox_ids.contains(&item_deep.id));
+    }
+
+    #[test]
+    fn editing_keeps_metadata_and_refuses_a_deleted_item() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        crate::db::schema::initialize_schema(&conn).unwrap();
+        let meta = r#"{"ticker":"NVDA"}"#;
+        let item =
+            create_item(&mut conn, None, "ticker", "$NVDA", "NVDA", Some(meta), "me").unwrap();
+
+        let edited = update_item(&mut conn, &item.id, "$NVDA", "thesis", None, "me").unwrap();
+        assert_eq!(edited.metadata.as_deref(), Some(meta));
+
+        delete_item(&mut conn, &item.id, "me").unwrap();
+        assert!(update_item(&mut conn, &item.id, "$NVDA", "lost", None, "me").is_err());
+    }
+
+    #[test]
+    fn a_deleted_item_can_be_restored_even_after_its_folder_is_gone() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        crate::db::schema::initialize_schema(&conn).unwrap();
+        let folder = create_folder(&mut conn, "Work", None, None, "me").unwrap();
+        let item = create_item(
+            &mut conn,
+            Some(&folder.id),
+            "note",
+            "Plan",
+            "body",
+            None,
+            "me",
+        )
+        .unwrap();
+
+        delete_item(&mut conn, &item.id, "me").unwrap();
+        restore_item(&mut conn, &item.id, "me").unwrap();
+        assert_eq!(list_items_by_folder(&conn, &folder.id).unwrap().len(), 1);
+
+        delete_item(&mut conn, &item.id, "me").unwrap();
+        delete_folder(&mut conn, &folder.id, "me").unwrap();
+        restore_item(&mut conn, &item.id, "me").unwrap();
+        assert_eq!(list_inbox_items(&conn).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn search_covers_every_folder_and_skips_media_paths() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        crate::db::schema::initialize_schema(&conn).unwrap();
+        let folder = create_folder(&mut conn, "Work", None, None, "me").unwrap();
+        let filed = Some(folder.id.as_str());
+        create_item(&mut conn, filed, "note", "Plan", "Über alles", None, "me").unwrap();
+        create_item(&mut conn, None, "note", "ÜBER ride", "x", None, "me").unwrap();
+        create_item(
+            &mut conn,
+            None,
+            "file",
+            "Tax",
+            "/api/media/a.pdf",
+            None,
+            "me",
+        )
+        .unwrap();
+
+        assert_eq!(search_items(&conn, "über").unwrap().len(), 2);
+        assert_eq!(search_items(&conn, "media").unwrap().len(), 0);
+        assert_eq!(search_items(&conn, "tax").unwrap().len(), 1);
+        assert_eq!(search_items(&conn, "  ").unwrap().len(), 0);
     }
 
     /// A device whose wall clock lags behind a peer must still be able to edit.

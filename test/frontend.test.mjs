@@ -112,11 +112,12 @@ test("links built from note content go through safeHref", () => {
 
 test("pasted images are uploaded rather than stored inline", () => {
   const app = read("src/App.tsx");
-  const start = app.indexOf("onPasteImage");
-  const handler = app.slice(start, app.indexOf("});", start));
-  assert.match(handler, /uploadMedia/);
+  assert.match(app, /onPasteImage: [\s\S]{0,300}handleAddFile\(/);
+  assert.match(app, /StorageService\.addFile\(/);
 
   const storage = read("src/services/storageService.ts");
+  const add = storage.indexOf("async addFile");
+  assert.match(storage.slice(add, storage.indexOf("\n  },", add)), /uploadMedia/);
   const start2 = storage.indexOf("async uploadMedia");
   const upload = storage.slice(start2, storage.indexOf("\n  },", start2));
   assert.match(upload, /VaultWriteError/, "a failed upload must raise, not fall back silently");
@@ -140,10 +141,10 @@ test("the UI uses only design tokens, bundled fonts and no emoji", () => {
   assert.deepEqual(offenders, []);
 
   const tailwind = read("tailwind.config.js");
-  for (const token of ["#0D0E11", "#E9EAEF", "#79C2A4", "#DE8A80", "#12131A"]) {
+  for (const token of ["#1B1C1D", "#F2F2F0", "#F0BE4A", "#7CC9A0", "#F08A7B"]) {
     assert.ok(tailwind.includes(token), `tailwind.config.js lost ${token}`);
   }
-  for (const font of ["archivo-latin.woff2", "fraunces-latin.woff2"]) {
+  for (const font of ["archivo-latin.woff2"]) {
     assert.ok(fs.existsSync(path.join(root, "public/fonts", font)), `${font} is not bundled`);
   }
 });
@@ -255,6 +256,16 @@ test("the QR encoder produces decodable codes", async () => {
   }
 });
 
+test("items are grouped by calendar day", async () => {
+  const { dateGroup } = await importTs("src/utils/dateGroup.ts");
+  const now = new Date(2026, 11, 31, 0, 30);
+  const at = (...d) => dateGroup(new Date(...d).getTime(), now);
+  assert.equal(at(2026, 11, 31, 0, 5), "Today");
+  assert.equal(at(2026, 11, 30, 23, 59), "Yesterday");
+  assert.equal(at(2026, 11, 24, 1), "Last 7 days");
+  assert.match(at(2025, 11, 31), /2025/);
+});
+
 test("a card previews a note's Markdown as plain text", async () => {
   const { previewText } = await importTs("src/utils/copyText.ts");
   assert.equal(
@@ -277,4 +288,104 @@ test("copying a note does not repeat a title that begins its body", async () => 
   assert.equal(copyableText("Trade log", "Exited at 294"), "Trade log\n\nExited at 294");
   assert.equal(copyableText("Only a title", ""), "Only a title");
   assert.equal(copyableText("", "Only a body"), "Only a body");
+});
+
+test("a card does not print its title twice", async () => {
+  const { cardPreview, titleFrom } = await importTs("src/utils/copyText.ts");
+  assert.equal(cardPreview("Buy milk", "Buy milk"), "");
+  assert.equal(cardPreview("$NVDA", "NVDA"), "");
+  assert.equal(cardPreview("Plan", "Plan\nEntry at 142\nExit at 150"), "Entry at 142\nExit at 150");
+  assert.equal(cardPreview("Plan", "Something else"), "Something else");
+  assert.equal(titleFrom("\n## Weekly **review**\nbody"), "Weekly review");
+  assert.equal(titleFrom("x".repeat(200)).length, 80);
+});
+
+test("an amount of money is not a ticker", async () => {
+  const { extractTickers } = await importTs("src/utils/tickerDetector.ts");
+  const symbols = (text) => extractTickers(text).map((t) => t.symbol);
+  assert.deepEqual(symbols("Costs $100, $2026 or $5M"), []);
+  assert.deepEqual(symbols("$NVDA $F and $RELIANCE"), ["NVDA", "F", "RELIANCE"]);
+});
+
+test("a failed vault command is reported, never saved somewhere else", () => {
+  const storage = read("src/services/storageService.ts");
+  assert.doesNotMatch(storage, /falling back to local storage/);
+  for (const command of ["create_item_cmd", "update_item_cmd", "list_inbox_items_cmd"]) {
+    assert.match(storage, new RegExp(`vaultCommand(?:<[^>]+>+)?\\("${command}"`));
+  }
+});
+
+test("the desktop window leaves drag and drop to the page", () => {
+  // Tauri's own handler swallows it on Windows, so notes could not be dragged.
+  const [window] = JSON.parse(read("src-tauri/tauri.conf.json")).app.windows;
+  assert.equal(window.dragDropEnabled, false);
+});
+
+// A hook below a component's early return only crashes once the component
+// opens, and neither the compiler nor the build notices.
+test("no component calls a hook after an early return", () => {
+  const broken = [];
+  for (const file of uiFiles) {
+    let returned = false;
+    let inIf = false;
+    read(file)
+      .split(/\r?\n/)
+      .forEach((line, i) => {
+        if (/^\S/.test(line) && !/^[)}]/.test(line)) returned = false;
+        if (/^ {2}\S/.test(line)) inIf = /^ {2}if .*\{$/.test(line);
+        if (/^ {2}(if .*\)\s)?return\b/.test(line) || (inIf && /^ {4}return\b/.test(line))) {
+          returned = true;
+        }
+        if (returned && /^ {2}(const .*= )?(React\.)?use[A-Z]\w*[<(]/.test(line)) {
+          broken.push(`${file}:${i + 1}`);
+        }
+      });
+  }
+  assert.deepEqual(broken, []);
+});
+
+test("a late refusal cannot undo a fresh pairing", async () => {
+  const js = esbuild.buildSync({
+    entryPoints: [path.join(root, "src/services/storageService.ts")],
+    bundle: true,
+    write: false,
+    format: "esm",
+  }).outputFiles[0].text;
+  const saved = new Map();
+  let prompts = 0;
+  let refuse;
+  const before = { window: globalThis.window, localStorage: globalThis.localStorage, fetch };
+  globalThis.localStorage = {
+    getItem: (k) => saved.get(k) ?? null,
+    setItem: (k, v) => saved.set(k, String(v)),
+    removeItem: (k) => saved.delete(k),
+  };
+  globalThis.window = { dispatchEvent: () => (prompts += 1), localStorage };
+  const refusal = { ok: false, status: 401, json: async () => ({}) };
+  globalThis.fetch = (url) =>
+    url === "/api/pair"
+      ? Promise.resolve({ ok: true, json: async () => ({ auth_token: "t", device_id: "d" }) })
+      : new Promise((resolve) => (refuse = () => resolve(refusal)));
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
+  try {
+    const { StorageService } = await import(
+      "data:text/javascript;base64," + Buffer.from(js).toString("base64")
+    );
+    StorageService.getFolders().catch(() => {});
+    const early = refuse;
+    assert.ok((await StorageService.pairDevice("123456")).success);
+    early();
+    await settle();
+    assert.equal(StorageService.isPaired(), true);
+    assert.equal(prompts, 0);
+
+    // A refusal of the login held now still asks to pair again.
+    StorageService.getFolders().catch(() => {});
+    refuse();
+    await settle();
+    assert.equal(StorageService.isPaired(), false);
+    assert.equal(prompts, 1);
+  } finally {
+    Object.assign(globalThis, before);
+  }
 });

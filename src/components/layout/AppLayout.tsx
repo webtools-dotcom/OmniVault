@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { isTauriEnvironment } from "../../services/storageService";
 import { cn } from "../../utils/cn";
 
 export interface AppLayoutProps {
@@ -30,22 +31,16 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ sidebar, children }) => {
     return true;
   });
 
-  // Handle responsive breakpoint changes
+  // Only crossing the breakpoint changes the sidebar. A resize within one side
+  // of it, such as a phone's keyboard opening, leaves it as the person set it.
   useEffect(() => {
-    const handleResize = () => {
-      const mobile = window.innerWidth < 768;
-      setIsMobile(mobile);
-      if (mobile && sidebarOpen) {
-        // Auto-close overlay on initial switch to mobile
-        setSidebarOpen(false);
-      } else if (!mobile && !sidebarOpen) {
-        // Auto-open on desktop expansion
-        setSidebarOpen(true);
-      }
+    const narrow = window.matchMedia("(max-width: 767.98px)");
+    const handleChange = () => {
+      setIsMobile(narrow.matches);
+      setSidebarOpen(!narrow.matches);
     };
-
-    window.addEventListener("resize", handleResize);
-    return () => window.removeEventListener("resize", handleResize);
+    narrow.addEventListener("change", handleChange);
+    return () => narrow.removeEventListener("change", handleChange);
   }, []);
 
   // Keyboard shortcut Ctrl+B / Cmd+B to toggle sidebar
@@ -101,19 +96,20 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ sidebar, children }) => {
 
   const handleCloseSidebar = () => setSidebarOpen(false);
   const handleToggleSidebar = () => setSidebarOpen((prev) => !prev);
-  const isAndroid = typeof navigator !== "undefined" && /android/i.test(navigator.userAgent);
+  // The Android app draws under the status bar; a browser on Android does not.
+  const isAndroidApp = isTauriEnvironment() && /android/i.test(navigator.userAgent);
 
   return (
     <div
       className={cn(
         "app-viewport flex w-screen bg-vault-bg text-vault-primary overflow-hidden font-sans",
-        isAndroid && "pt-6",
+        isAndroidApp && "pt-6",
       )}
     >
       {/* Mobile Backdrop Overlay */}
       {isMobile && sidebarOpen && (
         <div
-          className="fixed inset-0 bg-black/60 backdrop-blur-xs z-40 md:hidden transition-opacity"
+          className="fixed inset-0 bg-black/60 z-40 md:hidden transition-opacity"
           onClick={handleCloseSidebar}
           aria-hidden="true"
         />
@@ -126,7 +122,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ sidebar, children }) => {
           // On mobile the sidebar itself is `fixed`, so this wrapper has zero
           // width and translating it would be a no-op. The drawer slide is
           // owned by Sidebar via its `isOpen` prop instead.
-          isMobile ? "w-0" : sidebarOpen ? "w-56" : "w-0 overflow-hidden",
+          isMobile ? "w-0" : sidebarOpen ? "w-60" : "w-0 overflow-hidden",
         )}
       >
         {sidebar({

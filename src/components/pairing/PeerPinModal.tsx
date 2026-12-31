@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from "react";
-import { Check, Laptop, ShieldCheck, X } from "lucide-react";
+import { Check, Laptop, X } from "lucide-react";
 import { StorageService } from "../../services/storageService";
 
 export interface PeerPinModalProps {
@@ -13,11 +13,10 @@ export const PeerPinModal: React.FC<PeerPinModalProps> = ({ isOpen, onClose, onP
   const [deviceName, setDeviceName] = useState<string>(() => {
     if (typeof navigator !== "undefined") {
       const ua = navigator.userAgent;
-      if (/iPad|Tablet/i.test(ua)) return "Tablet Peer";
-      if (/iPhone|Android/i.test(ua)) return "Mobile Peer";
-      return "This browser";
+      if (/iPad|Tablet/i.test(ua)) return "Tablet browser";
+      if (/iPhone|Android/i.test(ua)) return "Phone browser";
     }
-    return "Tablet Peer";
+    return "Computer browser";
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -75,8 +74,8 @@ export const PeerPinModal: React.FC<PeerPinModalProps> = ({ isOpen, onClose, onP
 
   const handleSubmit = async () => {
     const pin = digits.join("");
-    if (pin.length < 4) {
-      setErrorMsg("Please enter the 6-digit PIN displayed on your desktop screen.");
+    if (pin.length < 6) {
+      setErrorMsg("Type all six digits shown on the desktop.");
       return;
     }
 
@@ -93,25 +92,24 @@ export const PeerPinModal: React.FC<PeerPinModalProps> = ({ isOpen, onClose, onP
         onClose();
       }, 800);
     } else {
-      setErrorMsg(res.error || "Authentication failed. Check the PIN and try again.");
+      setErrorMsg(res.error || "That PIN did not work. Check it and try again.");
     }
   };
 
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm select-none animate-in fade-in duration-150">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 select-none animate-in fade-in duration-150">
       <div
-        className="w-full max-w-sm bg-vault-panel border border-white/[0.1] rounded-2xl shadow-[0_20px_50px_rgba(0,0,0,0.7)] overflow-hidden animate-in zoom-in-95 duration-150"
+        className="w-full max-w-sm bg-vault-panel border border-vault-border rounded-2xl shadow-xl overflow-hidden animate-in zoom-in-95 duration-150"
         role="dialog"
         aria-modal="true"
         aria-labelledby="peer-pin-title"
       >
-        {/* Terminal Header */}
-        <div className="h-9 px-3.5 border-b border-white/[0.08] bg-vault-card flex items-center justify-between text-xs">
+        {/* Header */}
+        <div className="h-9 px-3.5 border-b border-vault-border bg-vault-card flex items-center justify-between text-[0.8125rem]">
           <div className="flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-vault-accent" />
-            <span className="text-xs text-vault-muted">Pair this browser</span>
+            <span className="text-[0.8125rem] text-vault-muted">Pair this browser</span>
           </div>
           <button
             type="button"
@@ -125,24 +123,21 @@ export const PeerPinModal: React.FC<PeerPinModalProps> = ({ isOpen, onClose, onP
 
         <div className="p-5 space-y-4">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-vault-accent/10 border border-vault-border-active/20 flex items-center justify-center text-vault-secondary shrink-0">
-              <ShieldCheck className="w-5 h-5" />
-            </div>
             <div>
               <h2
                 id="peer-pin-title"
-                className="font-display text-base font-semibold tracking-[-0.01em] text-vault-primary"
+                className="text-base font-semibold tracking-[-0.01em] text-vault-primary"
               >
                 Connect to the desktop
               </h2>
-              <p className="text-[0.815rem] text-vault-secondary">
+              <p className="text-[0.8125rem] text-vault-secondary">
                 Type the PIN shown on the desktop
               </p>
             </div>
           </div>
 
           <div className="space-y-1.5">
-            <label className="text-xs text-vault-subtle block">Six-digit PIN</label>
+            <label className="text-[0.8125rem] text-vault-subtle block">Six-digit PIN</label>
             <div className="flex items-center justify-between gap-1.5 sm:gap-2">
               {digits.map((digit, idx) => (
                 <input
@@ -155,7 +150,7 @@ export const PeerPinModal: React.FC<PeerPinModalProps> = ({ isOpen, onClose, onP
                   onChange={(e) => handleDigitChange(idx, e.target.value)}
                   onKeyDown={(e) => handleKeyDown(idx, e)}
                   disabled={isSubmitting || success}
-                  className="w-10 h-12 text-center text-lg font-mono font-bold bg-vault-card border border-white/[0.1] rounded-xl text-vault-primary focus:outline-hidden focus:border-vault-border-active/50 focus:ring-1 focus:ring-vault-border-active/30 transition-all disabled:opacity-50"
+                  className="w-10 h-12 text-center text-lg font-mono font-bold bg-vault-card border border-vault-border rounded-xl text-vault-primary focus:outline-hidden focus:border-vault-border-active focus:ring-1 focus:ring-vault-border-active transition-all disabled:opacity-50"
                   aria-label={`Digit ${idx + 1}`}
                 />
               ))}
@@ -163,29 +158,31 @@ export const PeerPinModal: React.FC<PeerPinModalProps> = ({ isOpen, onClose, onP
           </div>
 
           <div className="space-y-1">
-            <label className="text-xs text-vault-subtle block">What to call this device</label>
-            <div className="flex items-center gap-2 px-3 py-1.5 bg-vault-card border border-white/[0.08] rounded-lg">
+            <label className="text-[0.8125rem] text-vault-subtle block">
+              What to call this device
+            </label>
+            <div className="flex items-center gap-2 px-3 py-1.5 bg-vault-card border border-vault-border rounded-lg">
               <Laptop className="w-3.5 h-3.5 text-vault-secondary shrink-0" />
               <input
                 type="text"
                 value={deviceName}
                 onChange={(e) => setDeviceName(e.target.value)}
                 placeholder="e.g. iPad Pro"
-                className="w-full text-xs text-vault-primary bg-transparent outline-hidden"
+                className="w-full text-[0.8125rem] text-vault-primary bg-transparent outline-hidden"
               />
             </div>
           </div>
 
           {errorMsg && (
-            <div className="p-2.5 rounded-lg bg-vault-error/10 border border-vault-error/20 text-vault-error text-xs font-mono">
+            <div className="p-2.5 rounded-lg bg-vault-error/10 border border-vault-error/20 text-vault-error text-[0.8125rem]">
               {errorMsg}
             </div>
           )}
 
           {success && (
-            <div className="p-2.5 rounded-lg bg-vault-success/10 border border-vault-success/20 text-vault-success text-xs font-mono flex items-center gap-2">
+            <div className="p-2.5 rounded-lg bg-vault-success/10 border border-vault-success/20 text-vault-success text-[0.8125rem] flex items-center gap-2">
               <Check className="w-4 h-4" />
-              <span>Device linked successfully!</span>
+              <span>Connected.</span>
             </div>
           )}
 
@@ -193,7 +190,7 @@ export const PeerPinModal: React.FC<PeerPinModalProps> = ({ isOpen, onClose, onP
             <button
               type="button"
               onClick={onClose}
-              className="h-8 px-3 text-xs text-vault-secondary hover:text-vault-primary bg-transparent hover:bg-vault-primary/[0.05] rounded-lg transition-colors cursor-pointer"
+              className="h-8 px-3 text-[0.8125rem] text-vault-secondary hover:text-vault-primary bg-transparent hover:bg-vault-primary/[0.05] rounded-lg transition-colors cursor-pointer"
             >
               Skip for now
             </button>
@@ -201,7 +198,7 @@ export const PeerPinModal: React.FC<PeerPinModalProps> = ({ isOpen, onClose, onP
               type="button"
               onClick={handleSubmit}
               disabled={isSubmitting || success}
-              className="h-8 px-4 text-xs font-semibold text-vault-ink bg-vault-accent hover:bg-vault-accent rounded-lg transition-colors cursor-pointer disabled:opacity-50 shadow-xs"
+              className="h-8 px-4 text-[0.8125rem] font-semibold text-vault-ink bg-vault-accent hover:bg-vault-accent-hover rounded-lg transition-colors cursor-pointer disabled:opacity-50 shadow-xs"
             >
               {isSubmitting ? "Connecting…" : success ? "Connected" : "Connect"}
             </button>

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Smartphone } from "lucide-react";
 import { Button } from "../common/Button";
+import { errorText } from "../../utils/errorText";
 import { StorageService } from "../../services/storageService";
 
 type PendingRequest = { request_id: string; device_id: string; device_name: string };
@@ -31,14 +32,14 @@ export const PairRequestPrompt: React.FC<{ onPaired?: () => void }> = ({ onPaire
       setError(null);
       if (allow) onPaired?.();
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorText(err, "That did not go through. Try again."));
     }
   };
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/80 backdrop-blur-md select-none">
+    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/60 select-none">
       <div
-        className="w-full max-w-sm bg-vault-card/95 border border-vault-border rounded-2xl shadow-[0_24px_64px_rgba(0,0,0,0.7)] overflow-hidden animate-in fade-in zoom-in-95 duration-150"
+        className="w-full max-w-sm bg-vault-card border border-vault-border rounded-2xl shadow-xl overflow-hidden animate-in fade-in zoom-in-95 duration-150"
         role="alertdialog"
         aria-modal="true"
         aria-labelledby="pair-request-title"
@@ -57,7 +58,7 @@ export const PairRequestPrompt: React.FC<{ onPaired?: () => void }> = ({ onPaire
             sync with this vault. Allow it only if it is your own device — it will be able to read
             and change everything here.
           </p>
-          {error && <p className="text-xs text-vault-error">{error}</p>}
+          {error && <p className="text-[0.8125rem] text-vault-error">{error}</p>}
         </div>
         <div className="px-5 py-3.5 bg-vault-bg/60 border-t border-vault-border flex items-center justify-end gap-2">
           <Button type="button" variant="ghost" size="sm" onClick={() => answer(false)}>

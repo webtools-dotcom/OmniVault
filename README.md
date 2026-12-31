@@ -66,7 +66,7 @@ not over the internet.
 **Folders for everything.** Notes, screenshots, links and tickers, nested as
 deep as you like.
 
-<img src="docs/assets/screenshots/desktop-folders.png" alt="OmniVault on Windows: nested folders and a trading folder with chart screenshots, a note and ticker cards" width="100%">
+<img src="docs/assets/screenshots/desktop-folders.png" alt="OmniVault on Windows: coloured nested folders, and a trading folder listing chart screenshots, a pinned note, tickers and files" width="100%">
 
 **Save on your phone, open it on your laptop.** A note captured on the phone
 shows up in the laptop's inbox a moment later, over the same Wi-Fi.
@@ -81,12 +81,13 @@ Tickers become one-tap links to TradingView and Yahoo Finance.
 **Pairing takes one tap.** Devices on the same network find each other. Tap
 _Connect_ on one and _Allow_ on the other.
 
-<img src="docs/assets/screenshots/connect.png" alt="The Connect a device dialog listing a laptop found on the local network" width="100%">
+<img src="docs/assets/screenshots/connect.png" alt="The Connect a device dialog with the three steps to pair, listening for devices on the local network" width="100%">
 
 ## Features
 
 - **Nested folders** with drag and drop, plus a Quick Inbox for things you file
-  later.
+  later, which one button empties on every device.
+- **Search** across every folder, and undo for deletes.
 - **Capture anything** — notes, links, stock or crypto tickers, images and
   documents (PDF, spreadsheets, anything up to 25 MB).
 - **Markdown editor** with a formatting toolbar, live preview and autosave.

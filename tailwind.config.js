@@ -15,50 +15,45 @@ export default {
         9.5: "2.375rem",
       },
       fontFamily: {
-        // Archivo for the interface, Fraunces for titles. Both are self-hosted
-        // in public/fonts: a vault that works with the Wi-Fi off cannot fetch
-        // a webfont, and the fallbacks are what the UI would otherwise ship as.
+        // One self-hosted face: a vault that works with the Wi-Fi off cannot
+        // fetch a webfont.
         sans: ["Archivo", "Segoe UI", "Helvetica Neue", "Arial", "sans-serif"],
-        display: ["Fraunces", "Georgia", "Times New Roman", "serif"],
         mono: ["ui-monospace", "SFMono-Regular", "Menlo", "Consolas", "monospace"],
       },
       boxShadow: {
         xs: "0 1px 2px 0 rgb(0 0 0 / 0.28)",
       },
-      backdropBlur: {
-        xs: "4px",
+      borderRadius: {
+        lg: "6px",
+        xl: "8px",
+        "2xl": "10px",
       },
       colors: {
         vault: {
-          // Every neutral carries the same cool hue.
-          bg: "#0D0E11",
-          sidebar: "#101116",
-          panel: "#101116",
-          card: "#15161B",
-          "card-hover": "#191A20",
-          elevated: "#1C1D23",
-          overlay: "#24252C",
-          border: "rgba(233, 234, 239, 0.07)",
-          "border-subtle": "rgba(233, 234, 239, 0.04)",
-          "border-active": "rgba(233, 234, 239, 0.22)",
-          primary: "#E9EAEF",
-          secondary: "#A8AAB6",
-          muted: "#868A96",
-          subtle: "#6E7280",
-          // The primary action is ink on the ground, not a colour. The only
-          // chromatic values in the product are the two that mean something.
-          accent: "#E9EAEF",
-          "accent-hover": "#FFFFFF",
-          "accent-subtle": "rgba(233, 234, 239, 0.10)",
-          ink: "#12131A",
-          success: "#79C2A4",
-          pending: "#8E9AA8",
-          error: "#DE8A80",
-          // Folder identity: the one place a hue is picked for recognition
-          // rather than meaning, and never the only way to tell two apart.
-          moss: "#7E9E86",
-          slate: "#7D8CA8",
-          plum: "#9E86A0",
+          // Plain greys. The sidebar is the lighter of the two grounds.
+          bg: "#1B1C1D",
+          sidebar: "#242526",
+          panel: "#242526",
+          card: "#242526",
+          "card-hover": "#27292A",
+          elevated: "#2E3031",
+          overlay: "#393B3D",
+          border: "rgba(255, 255, 255, 0.09)",
+          "border-subtle": "rgba(255, 255, 255, 0.06)",
+          "border-active": "rgba(255, 255, 255, 0.28)",
+          primary: "#F2F2F0",
+          secondary: "#C3C4C2",
+          muted: "#A2A4A2",
+          subtle: "#969896",
+          // Manila, the colour of a paper folder. Only for the main action of
+          // a screen, what is pinned, and where a dragged item would land.
+          accent: "#F0BE4A",
+          "accent-hover": "#F7CE6C",
+          "accent-subtle": "rgba(240, 190, 74, 0.14)",
+          ink: "#221A05",
+          success: "#7CC9A0",
+          pending: "#A9B0B8",
+          error: "#F08A7B",
         },
       },
     },

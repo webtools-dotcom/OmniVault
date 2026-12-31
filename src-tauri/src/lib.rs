@@ -287,6 +287,18 @@ fn delete_item_cmd(state: State<AppState>, id: String) -> Result<(), String> {
     storage::delete_item(&mut conn, &id, &state.device_id).map_err(|e| e.to_string())
 }
 
+#[tauri::command]
+fn restore_item_cmd(state: State<AppState>, id: String) -> Result<(), String> {
+    let mut conn = state.db.lock().map_err(|e| e.to_string())?;
+    storage::restore_item(&mut conn, &id, &state.device_id).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn search_items_cmd(state: State<AppState>, query: String) -> Result<Vec<VaultItem>, String> {
+    let conn = state.db.lock().map_err(|e| e.to_string())?;
+    storage::search_items(&conn, &query).map_err(|e| e.to_string())
+}
+
 // ---------------------------------------------------------------------------
 // Media Commands
 // ---------------------------------------------------------------------------
@@ -469,8 +481,12 @@ fn save_media_to_downloads_cmd(
 fn open_file_in_folder_cmd(file_path: String) -> Result<(), String> {
     #[cfg(target_os = "windows")]
     {
+        use std::os::windows::process::CommandExt;
+        // Explorer only understands `/select,"path"`. `.arg()` quotes the whole
+        // token when the path has a space, and Explorer then ignores it and
+        // opens Documents instead.
         std::process::Command::new("explorer")
-            .arg(format!("/select,{}", file_path))
+            .raw_arg(format!("/select,\"{}\"", file_path))
             .spawn()
             .map_err(|e| e.to_string())?;
         Ok(())
@@ -484,8 +500,6 @@ fn open_file_in_folder_cmd(file_path: String) -> Result<(), String> {
     }
 }
 
-/// Opens a link in the system browser instead of navigating the app's webview.
-/// Only `http` and `https` URLs are accepted.
 /// Installs a newer release in place and restarts the app. Windows only; the
 /// Android app updates through the system installer instead.
 #[tauri::command]
@@ -509,6 +523,8 @@ async fn install_update_cmd(app: tauri::AppHandle, version: String) -> Result<()
     }
 }
 
+/// Opens a link in the system browser instead of navigating the app's webview.
+/// Only `http` and `https` URLs are accepted.
 #[tauri::command]
 fn open_url_cmd(url: String) -> Result<(), String> {
     let url = url.trim();
@@ -521,10 +537,10 @@ fn open_url_cmd(url: String) -> Result<(), String> {
 
     #[cfg(target_os = "windows")]
     {
-        // `explorer` takes the URL as a single argument, with no shell in
-        // between to reinterpret it.
-        std::process::Command::new("explorer")
-            .arg(url)
+        // The shell's own URL handler. `explorer <url>` splits its argument at
+        // commas and equals signs, so many real links opened a folder instead.
+        std::process::Command::new("rundll32")
+            .args(["url.dll,FileProtocolHandler", url])
             .spawn()
             .map_err(|e| e.to_string())?;
         Ok(())
@@ -1034,6 +1050,8 @@ pub fn run() {
             move_item_cmd,
             toggle_pin_item_cmd,
             delete_item_cmd,
+            restore_item_cmd,
+            search_items_cmd,
             save_image_media_cmd,
             get_item_media_cmd,
             get_lan_connection_info_cmd,

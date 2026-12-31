@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useRef } from "react";
-import { Edit2, X } from "lucide-react";
+import { X } from "lucide-react";
 import { Folder } from "../../types";
+import { errorText } from "../../utils/errorText";
+import { useEscape } from "../../hooks/useEscape";
 import { Button } from "../common/Button";
 
 export interface RenameFolderModalProps {
@@ -35,6 +37,8 @@ export const RenameFolderModal: React.FC<RenameFolderModalProps> = ({
     }
   }, [isOpen, folder]);
 
+  useEscape(isOpen, onClose);
+
   if (!isOpen || !folder) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -54,25 +58,22 @@ export const RenameFolderModal: React.FC<RenameFolderModalProps> = ({
       await onRename(folder.id, trimmed);
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to rename folder");
+      setError(errorText(err, "Failed to rename folder"));
     } finally {
       setIsSubmitting(false);
     }
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md select-none">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 select-none">
       <div
-        className="w-full max-w-sm bg-vault-card/95 border border-vault-border rounded-2xl shadow-[0_24px_64px_rgba(0,0,0,0.7)] backdrop-blur-xl overflow-hidden animate-in fade-in zoom-in-95 duration-150"
+        className="w-full max-w-sm bg-vault-card border border-vault-border rounded-2xl shadow-xl overflow-hidden animate-in fade-in zoom-in-95 duration-150"
         role="dialog"
         aria-modal="true"
         aria-labelledby="rename-folder-title"
       >
-        <div className="px-5 py-4 border-b border-vault-border flex items-center justify-between bg-vault-card/90">
-          <div className="flex items-center gap-2.5 text-vault-primary font-semibold text-sm">
-            <div className="w-7 h-7 rounded-lg bg-vault-accent/15 border border-vault-accent/30 flex items-center justify-center text-vault-accent shrink-0">
-              <Edit2 className="w-4 h-4 text-vault-accent" />
-            </div>
+        <div className="px-5 py-4 border-b border-vault-border flex items-center justify-between bg-vault-card">
+          <div className="flex items-center gap-2.5 text-vault-primary font-semibold text-base">
             <span id="rename-folder-title">Rename folder</span>
           </div>
           <button
@@ -86,7 +87,7 @@ export const RenameFolderModal: React.FC<RenameFolderModalProps> = ({
 
         <form onSubmit={handleSubmit} className="p-5 space-y-4">
           <div>
-            <label className="block text-xs font-medium text-vault-secondary mb-1.5">
+            <label className="block text-[0.8125rem] font-medium text-vault-secondary mb-1.5">
               New Name
             </label>
             <input
@@ -97,13 +98,13 @@ export const RenameFolderModal: React.FC<RenameFolderModalProps> = ({
                 setName(e.target.value);
                 if (error) setError(null);
               }}
-              className="w-full h-9 px-3 bg-vault-bg border border-vault-border rounded-xl text-xs sm:text-sm text-vault-primary focus:outline-none focus:border-vault-accent/50 transition-colors"
+              className="w-full h-9 px-3 bg-vault-bg border border-vault-border rounded-xl text-[0.8125rem] sm:text-sm text-vault-primary focus:outline-none focus:border-vault-accent/50 transition-colors"
               disabled={isSubmitting}
             />
-            {error && <p className="text-xs text-vault-error mt-1.5">{error}</p>}
+            {error && <p className="text-[0.8125rem] text-vault-error mt-1.5">{error}</p>}
           </div>
 
-          <div className="pt-3 flex items-center justify-end gap-2 border-t border-vault-border/60">
+          <div className="pt-3 flex items-center justify-end gap-2 border-t border-vault-border">
             <Button
               type="button"
               variant="ghost"

@@ -1,20 +1,24 @@
-/**
- * Folder colours: a small, low-chroma set so a folder mark never competes with
- * the note beside it. Colours saved before this palette map to the nearest one.
- */
+/** The colours a folder is saved with. Other values fall back to one of these. */
 export const FOLDER_TINTS = ["#7E9E86", "#7D8CA8", "#9E86A0"] as const;
 
-export type FolderTint = (typeof FOLDER_TINTS)[number];
+type StoredTint = (typeof FOLDER_TINTS)[number];
 
-/** Stable per folder, so a folder keeps the same mark across devices. */
-export function folderTint(folder: { id: string; color?: string | null }): FolderTint {
+/** How each saved colour is drawn, so older vaults keep their folders' identity. */
+export const TINT_SHOWN: Record<StoredTint, string> = {
+  "#7E9E86": "#6FBF73",
+  "#7D8CA8": "#5FA8E8",
+  "#9E86A0": "#C78BE0",
+};
+
+/** Stable per folder, so a folder keeps the same colour across devices. */
+export function folderTint(folder: { id: string; color?: string | null }): string {
   const stored = folder.color?.toUpperCase();
   const exact = FOLDER_TINTS.find((t) => t.toUpperCase() === stored);
-  if (exact) return exact;
+  if (exact) return TINT_SHOWN[exact];
 
   let hash = 0;
   for (let i = 0; i < folder.id.length; i += 1) {
     hash = (hash * 31 + folder.id.charCodeAt(i)) >>> 0;
   }
-  return FOLDER_TINTS[hash % FOLDER_TINTS.length];
+  return TINT_SHOWN[FOLDER_TINTS[hash % FOLDER_TINTS.length]];
 }

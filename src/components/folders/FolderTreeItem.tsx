@@ -5,12 +5,15 @@ import {
   FolderPlus,
   MoreVertical,
   Edit2,
+  Folder as FolderIcon,
   FolderInput,
+  FolderOpen,
   Trash2,
 } from "lucide-react";
 import { Folder, FolderTreeNode } from "../../types";
 import { folderTint } from "../../utils/folderTint";
 import { cn } from "../../utils/cn";
+import { useEscape } from "../../hooks/useEscape";
 
 export interface FolderTreeItemProps {
   node: FolderTreeNode;
@@ -46,6 +49,9 @@ export const FolderTreeItem: React.FC<FolderTreeItemProps> = ({
   const hasChildren = children.length > 0;
   const isExpanded = expandedFolderIds.has(folder.id);
   const isActive = activeFolderId === folder.id;
+  const FolderGlyph = hasChildren && isExpanded ? FolderOpen : FolderIcon;
+
+  useEscape(menuOpen, () => setMenuOpen(false));
 
   // Close context menu when clicking outside
   useEffect(() => {
@@ -69,10 +75,7 @@ export const FolderTreeItem: React.FC<FolderTreeItemProps> = ({
   }, []);
 
   const handleDragOver = (e: React.DragEvent) => {
-    if (
-      e.dataTransfer.types.includes("application/x-omnivault-item") ||
-      e.dataTransfer.types.includes("text/plain")
-    ) {
+    if (e.dataTransfer.types.includes("application/x-omnivault-item")) {
       e.preventDefault();
       e.dataTransfer.dropEffect = "move";
       if (!isDragOver) {
@@ -104,9 +107,7 @@ export const FolderTreeItem: React.FC<FolderTreeItemProps> = ({
       clearTimeout(dragHoverTimerRef.current);
       dragHoverTimerRef.current = null;
     }
-    const itemId =
-      e.dataTransfer.getData("application/x-omnivault-item") ||
-      e.dataTransfer.getData("text/plain");
+    const itemId = e.dataTransfer.getData("application/x-omnivault-item");
     if (itemId && onMoveItem) {
       await onMoveItem(itemId, folder.id);
     }
@@ -120,14 +121,14 @@ export const FolderTreeItem: React.FC<FolderTreeItemProps> = ({
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
         className={cn(
-          "group relative flex items-center h-8 pr-1.5 rounded-lg text-xs transition-all duration-150 cursor-pointer",
+          "group relative flex items-center h-8 [@media(hover:none)]:h-11 pr-1 rounded-lg text-sm transition-colors cursor-pointer",
           isDragOver
-            ? "bg-vault-accent/20 text-vault-primary font-medium ring-2 ring-vault-accent shadow-xs scale-[1.01]"
+            ? "bg-vault-accent-subtle text-vault-primary ring-2 ring-inset ring-vault-accent"
             : isActive
-              ? "bg-vault-accent-subtle text-vault-primary font-semibold ring-1 ring-vault-accent/30 shadow-xs"
+              ? "bg-vault-overlay text-vault-primary font-medium"
               : "text-vault-secondary hover:text-vault-primary hover:bg-vault-primary/[0.04]",
         )}
-        style={{ paddingLeft: `${depth * 14 + 6}px` }}
+        style={{ paddingLeft: `${depth * 18 + 4}px` }}
         onClick={() => onSelectFolder(folder.id)}
       >
         {/* Expand / Collapse Chevron */}
@@ -152,10 +153,12 @@ export const FolderTreeItem: React.FC<FolderTreeItemProps> = ({
           )}
         </button>
 
-        {/* Tint swatch beside the name, so colour is never the only distinction. */}
-        <span
-          className="w-1.5 h-1.5 rounded-sm mr-2.5 shrink-0"
-          style={{ backgroundColor: folderTint(folder) }}
+        <FolderGlyph
+          className="w-[1.125rem] h-[1.125rem] mr-2 shrink-0"
+          style={{ color: folderTint(folder) }}
+          fill="currentColor"
+          fillOpacity={0.28}
+          aria-hidden="true"
         />
 
         {/* Folder Name */}
@@ -204,7 +207,7 @@ export const FolderTreeItem: React.FC<FolderTreeItemProps> = ({
 
             {menuOpen && (
               <div
-                className="absolute right-0 top-full mt-1.5 w-40 bg-vault-card/95 border border-white/[0.12] rounded-xl shadow-[0_10px_30px_rgba(0,0,0,0.5)] py-1.5 z-30 backdrop-blur-md ring-1 ring-white/[0.05] animate-in fade-in zoom-in-95 duration-100"
+                className="absolute right-0 top-full mt-1.5 w-40 bg-vault-card border border-vault-border rounded-xl shadow-xl py-1.5 z-30 animate-in fade-in zoom-in-95 duration-100"
                 role="menu"
               >
                 <button
@@ -213,7 +216,7 @@ export const FolderTreeItem: React.FC<FolderTreeItemProps> = ({
                     setMenuOpen(false);
                     onOpenCreateSubfolder(folder.id);
                   }}
-                  className="w-full px-3 py-1.5 flex items-center gap-2.5 text-xs text-vault-secondary hover:text-vault-primary hover:bg-vault-primary/[0.06] text-left transition-colors cursor-pointer"
+                  className="w-full px-3 py-1.5 flex items-center gap-2.5 text-[0.8125rem] text-vault-secondary hover:text-vault-primary hover:bg-vault-primary/[0.06] text-left transition-colors cursor-pointer"
                   role="menuitem"
                 >
                   <FolderPlus className="w-3.5 h-3.5 text-vault-secondary" />
@@ -226,7 +229,7 @@ export const FolderTreeItem: React.FC<FolderTreeItemProps> = ({
                     setMenuOpen(false);
                     onOpenRename(folder);
                   }}
-                  className="w-full px-3 py-1.5 flex items-center gap-2.5 text-xs text-vault-secondary hover:text-vault-primary hover:bg-vault-primary/[0.06] text-left transition-colors cursor-pointer"
+                  className="w-full px-3 py-1.5 flex items-center gap-2.5 text-[0.8125rem] text-vault-secondary hover:text-vault-primary hover:bg-vault-primary/[0.06] text-left transition-colors cursor-pointer"
                   role="menuitem"
                 >
                   <Edit2 className="w-3.5 h-3.5 text-vault-muted" />
@@ -239,14 +242,14 @@ export const FolderTreeItem: React.FC<FolderTreeItemProps> = ({
                     setMenuOpen(false);
                     onOpenMove(folder);
                   }}
-                  className="w-full px-3 py-1.5 flex items-center gap-2.5 text-xs text-vault-secondary hover:text-vault-primary hover:bg-vault-primary/[0.06] text-left transition-colors cursor-pointer"
+                  className="w-full px-3 py-1.5 flex items-center gap-2.5 text-[0.8125rem] text-vault-secondary hover:text-vault-primary hover:bg-vault-primary/[0.06] text-left transition-colors cursor-pointer"
                   role="menuitem"
                 >
                   <FolderInput className="w-3.5 h-3.5 text-vault-muted" />
                   <span>Move</span>
                 </button>
 
-                <div className="my-1 border-t border-white/[0.06]" />
+                <div className="my-1 border-t border-vault-border" />
 
                 <button
                   type="button"
@@ -254,7 +257,7 @@ export const FolderTreeItem: React.FC<FolderTreeItemProps> = ({
                     setMenuOpen(false);
                     onOpenDelete(folder);
                   }}
-                  className="w-full px-3 py-1.5 flex items-center gap-2.5 text-xs text-vault-error hover:bg-vault-error/10 text-left transition-colors cursor-pointer"
+                  className="w-full px-3 py-1.5 flex items-center gap-2.5 text-[0.8125rem] text-vault-error hover:bg-vault-error/10 text-left transition-colors cursor-pointer"
                   role="menuitem"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
@@ -268,7 +271,7 @@ export const FolderTreeItem: React.FC<FolderTreeItemProps> = ({
 
       {/* Render Children Recursively if Expanded */}
       {hasChildren && isExpanded && (
-        <div className="space-y-0.5">
+        <div className="mt-0.5 space-y-0.5">
           {children.map((childNode) => (
             <FolderTreeItem
               key={childNode.folder.id}

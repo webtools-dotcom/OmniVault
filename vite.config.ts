@@ -9,6 +9,8 @@ export default defineConfig({
     port: 1420,
     strictPort: true,
     host: "0.0.0.0", // Allows LAN access for mobile/tablet PWA
+    // Watching Rust build output crashes the dev server while cargo is linking.
+    watch: { ignored: ["**/src-tauri/**"] },
   },
   envPrefix: ["VITE_", "TAURI_ENV_*"],
   build: {

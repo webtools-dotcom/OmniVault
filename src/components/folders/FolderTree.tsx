@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from "react";
+import React, { useState, useMemo, useEffect, useRef } from "react";
 import { Plus } from "lucide-react";
 import { Folder } from "../../types";
 import { buildFolderTree } from "../../utils/folderTree";
@@ -57,16 +57,16 @@ export const FolderTree: React.FC<FolderTreeProps> = ({
   // Build hierarchical tree
   const treeNodes = useMemo(() => buildFolderTree(folders), [folders]);
 
-  // Auto-expand all folders with children by default on load
+  // Folders start open. One closed by hand stays closed when others come and go.
+  const knownParents = useRef(new Set<string>());
   useEffect(() => {
-    const ids = new Set<string>();
-    folders.forEach((f) => {
-      if (folders.some((child) => child.parent_id === f.id && !child.is_deleted)) {
-        ids.add(f.id);
-      }
-    });
-    setExpandedFolderIds(ids);
-  }, [folders.length]);
+    const fresh = folders.flatMap((f) =>
+      f.parent_id && !knownParents.current.has(f.parent_id) ? [f.parent_id] : [],
+    );
+    if (fresh.length === 0) return;
+    fresh.forEach((id) => knownParents.current.add(id));
+    setExpandedFolderIds((prev) => new Set([...prev, ...fresh]));
+  }, [folders]);
 
   const handleToggleExpand = (folderId: string) => {
     setExpandedFolderIds((prev) => {
@@ -96,7 +96,7 @@ export const FolderTree: React.FC<FolderTreeProps> = ({
   const activeFolders = folders.filter((f) => !f.is_deleted);
 
   return (
-    <div className="space-y-1">
+    <div className="space-y-0.5">
       {activeFolders.length === 0 ? (
         <button
           type="button"
@@ -104,7 +104,7 @@ export const FolderTree: React.FC<FolderTreeProps> = ({
             setCreateParentId(null);
             setInternalCreateOpen(true);
           }}
-          className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs text-vault-muted hover:text-vault-secondary hover:bg-vault-primary/[0.04] transition-colors text-left cursor-pointer"
+          className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-[0.8125rem] text-vault-muted hover:text-vault-secondary hover:bg-vault-primary/[0.04] transition-colors text-left cursor-pointer"
         >
           <Plus className="w-3.5 h-3.5 text-vault-muted" />
           <span>Add first folder</span>

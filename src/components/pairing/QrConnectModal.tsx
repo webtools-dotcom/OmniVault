@@ -172,7 +172,7 @@ export const QrConnectModal: React.FC<QrConnectModalProps> = ({
         count > 0 ? `Synced ${count} item${count > 1 ? "s" : ""}!` : "Vault is up to date",
       );
     } catch (err) {
-      setSyncFeedback("Sync check complete");
+      setSyncFeedback("Could not sync just now. It will try again on its own.");
     } finally {
       setIsSyncingManual(false);
       setTimeout(() => setSyncFeedback(null), 3000);
@@ -246,7 +246,7 @@ export const QrConnectModal: React.FC<QrConnectModalProps> = ({
 
     if (res.success) {
       localStorage.setItem("omnivault_manual_desktop_host", clean);
-      setPairSuccess(`Connected & paired with desktop at ${ip}:${port}!`);
+      setPairSuccess(`Connected to ${ip}.`);
       setManualPinInput("");
       await StorageService.triggerMeshSync();
       await fetchMeshStatus();
@@ -267,27 +267,24 @@ export const QrConnectModal: React.FC<QrConnectModalProps> = ({
   const pairedIds = meshState.pairedDeviceIds || [];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md select-none animate-in fade-in duration-150">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 select-none animate-in fade-in duration-150">
       <div
-        className="w-full max-w-lg bg-vault-card/95 border border-white/[0.12] rounded-3xl shadow-[0_25px_60px_rgba(0,0,0,0.6)] backdrop-blur-xl ring-1 ring-white/[0.05] overflow-hidden animate-in zoom-in-95 duration-150 flex flex-col max-h-[90vh] supports-[max-height:100dvh]:max-h-[90dvh]"
+        className="w-full max-w-lg bg-vault-card border border-vault-border rounded-2xl shadow-xl overflow-hidden animate-in zoom-in-95 duration-150 flex flex-col max-h-[90vh] supports-[max-height:100dvh]:max-h-[90dvh]"
         role="dialog"
         aria-modal="true"
         aria-labelledby="qr-modal-title"
       >
         {/* Modal Header */}
-        <div className="px-6 py-4 border-b border-white/[0.08] flex items-center justify-between shrink-0">
+        <div className="px-6 py-4 border-b border-vault-border flex items-center justify-between shrink-0">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-vault-accent/15 border border-vault-border-active/30 flex items-center justify-center text-vault-secondary">
-              <Wifi className="w-4.5 h-4.5" />
-            </div>
             <div>
               <h2
                 id="qr-modal-title"
-                className="font-display text-base font-semibold text-vault-primary tracking-tight"
+                className="text-base font-semibold text-vault-primary tracking-tight"
               >
                 Connect a device
               </h2>
-              <p className="text-[0.815rem] text-vault-muted font-medium">
+              <p className="text-[0.8125rem] text-vault-muted font-medium">
                 Same Wi-Fi, no cloud, nothing leaves your network
               </p>
             </div>
@@ -303,18 +300,18 @@ export const QrConnectModal: React.FC<QrConnectModalProps> = ({
         </div>
 
         {/* Tab Navigation */}
-        <div className="px-6 pt-3 pb-0 border-b border-white/[0.06] bg-vault-primary/[0.01] flex items-center gap-2 shrink-0">
+        <div className="px-6 pt-3 pb-0 border-b border-vault-border bg-vault-primary/[0.01] flex items-center gap-2 shrink-0">
           <button
             type="button"
             onClick={() => setActiveTab("mesh")}
-            className={`flex items-center gap-2 pb-2.5 px-2 text-xs font-semibold border-b-2 transition-colors cursor-pointer ${
+            className={`flex items-center gap-2 pb-2.5 px-2 text-[0.8125rem] font-semibold border-b-2 transition-colors cursor-pointer ${
               activeTab === "mesh"
                 ? "border-vault-border-active text-vault-secondary"
                 : "border-transparent text-vault-muted hover:text-vault-secondary"
             }`}
           >
             <Radio className="w-3.5 h-3.5" />
-            <span>Mesh Network</span>
+            <span>Your devices</span>
             {activePeers.length > 0 && (
               <span className="ml-1 px-1.5 py-0.2 bg-vault-accent/20 text-vault-primary text-[0.741rem] font-bold rounded-full">
                 {activePeers.length}
@@ -324,7 +321,7 @@ export const QrConnectModal: React.FC<QrConnectModalProps> = ({
           <button
             type="button"
             onClick={() => setActiveTab("browser")}
-            className={`flex items-center gap-2 pb-2.5 px-2 text-xs font-semibold border-b-2 transition-colors cursor-pointer ${
+            className={`flex items-center gap-2 pb-2.5 px-2 text-[0.8125rem] font-semibold border-b-2 transition-colors cursor-pointer ${
               activeTab === "browser"
                 ? "border-vault-border-active text-vault-secondary"
                 : "border-transparent text-vault-muted hover:text-vault-secondary"
@@ -342,14 +339,14 @@ export const QrConnectModal: React.FC<QrConnectModalProps> = ({
               <PairingGuide showsOwnPin={isTauriEnvironment()} />
 
               {/* Mesh Header & Sync All Action */}
-              <div className="flex items-center justify-between p-3.5 bg-vault-primary/[0.03] border border-white/[0.08] rounded-2xl">
+              <div className="flex items-center justify-between p-3.5 bg-vault-primary/[0.03] border border-vault-border rounded-2xl">
                 <div className="flex items-center gap-2.5">
                   <div className="relative">
                     <div className="w-2.5 h-2.5 rounded-full bg-vault-success shadow-[0_0_8px_rgba(16,185,129,0.8)]" />
                     <span className="absolute inset-0 rounded-full bg-vault-success animate-ping opacity-40" />
                   </div>
                   <div>
-                    <span className="text-xs font-semibold text-vault-primary block">
+                    <span className="text-[0.8125rem] font-semibold text-vault-primary block">
                       Listening for devices
                     </span>
                     <span className="text-[0.741rem] text-vault-muted">
@@ -365,7 +362,7 @@ export const QrConnectModal: React.FC<QrConnectModalProps> = ({
                   size="sm"
                   onClick={handleManualSync}
                   disabled={isSyncingManual}
-                  className="h-8 px-3 text-xs font-semibold shrink-0 gap-1.5"
+                  className="h-8 px-3 text-[0.8125rem] font-semibold shrink-0 gap-1.5"
                 >
                   <RefreshCw
                     className={`w-3 h-3 ${isSyncingManual ? "animate-spin text-vault-secondary" : ""}`}
@@ -376,21 +373,21 @@ export const QrConnectModal: React.FC<QrConnectModalProps> = ({
 
               {/* Sync Feedback Toast */}
               {syncFeedback && (
-                <div className="p-2.5 bg-vault-success/10 border border-vault-success/20 text-vault-success rounded-xl text-xs flex items-center gap-2 animate-in fade-in">
+                <div className="p-2.5 bg-vault-success/10 border border-vault-success/20 text-vault-success rounded-xl text-[0.8125rem] flex items-center gap-2 animate-in fade-in">
                   <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
                   <span className="font-medium">{syncFeedback}</span>
                 </div>
               )}
 
               {pairSuccess && (
-                <div className="p-2.5 bg-vault-success/10 border border-vault-success/20 text-vault-success rounded-xl text-xs flex items-center gap-2 animate-in fade-in">
+                <div className="p-2.5 bg-vault-success/10 border border-vault-success/20 text-vault-success rounded-xl text-[0.8125rem] flex items-center gap-2 animate-in fade-in">
                   <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
                   <span className="font-medium">{pairSuccess}</span>
                 </div>
               )}
 
               {pairError && (
-                <div className="p-2.5 bg-vault-error/10 border border-vault-error/20 text-vault-error rounded-xl text-xs flex items-center gap-2 animate-in fade-in">
+                <div className="p-2.5 bg-vault-error/10 border border-vault-error/20 text-vault-error rounded-xl text-[0.8125rem] flex items-center gap-2 animate-in fade-in">
                   <AlertCircle className="w-3.5 h-3.5 shrink-0" />
                   <span className="font-medium">{pairError}</span>
                 </div>
@@ -398,20 +395,19 @@ export const QrConnectModal: React.FC<QrConnectModalProps> = ({
 
               {/* Discovered LAN Peers List */}
               <div className="space-y-2.5">
-                <div className="text-[0.815rem] font-semibold text-vault-secondary  flex items-center justify-between">
+                <div className="text-[0.8125rem] font-semibold text-vault-secondary  flex items-center justify-between">
                   <span>Devices found</span>
                   <span className="text-[0.741rem] text-vault-muted font-normal">
-                    {activePeers.length} discovered
+                    {activePeers.length || "None"} nearby
                   </span>
                 </div>
 
                 {activePeers.length === 0 ? (
-                  <div className="p-6 rounded-2xl bg-vault-primary/[0.02] border border-white/[0.06] text-center space-y-2">
-                    <div className="w-10 h-10 rounded-full bg-vault-accent/10 border border-vault-border-active/20 flex items-center justify-center mx-auto text-vault-secondary">
-                      <Radio className="w-5 h-5 animate-pulse" />
-                    </div>
-                    <h3 className="text-xs font-semibold text-vault-primary">Nothing found yet</h3>
-                    <p className="text-[0.815rem] text-vault-muted max-w-xs mx-auto leading-relaxed">
+                  <div className="p-6 rounded-2xl bg-vault-primary/[0.02] border border-vault-border text-center space-y-2">
+                    <h3 className="text-[0.8125rem] font-semibold text-vault-primary">
+                      Nothing found yet
+                    </h3>
+                    <p className="text-[0.8125rem] text-vault-muted max-w-xs mx-auto leading-relaxed">
                       Open OmniVault on the other device, on the same Wi-Fi or hotspot. It shows up
                       here within about 30 seconds.
                     </p>
@@ -428,11 +424,11 @@ export const QrConnectModal: React.FC<QrConnectModalProps> = ({
                       return (
                         <div
                           key={peer.device_id}
-                          className="p-3.5 bg-vault-primary/[0.03] hover:bg-vault-primary/[0.05] border border-white/[0.08] rounded-2xl transition-all space-y-3"
+                          className="p-3.5 bg-vault-primary/[0.03] hover:bg-vault-primary/[0.05] border border-vault-border rounded-2xl transition-all space-y-3"
                         >
                           <div className="flex items-center justify-between">
                             <div className="flex items-center gap-3">
-                              <div className="w-8 h-8 rounded-xl bg-vault-primary/[0.05] border border-white/[0.08] flex items-center justify-center text-vault-secondary">
+                              <div className="w-8 h-8 rounded-xl bg-vault-primary/[0.05] border border-vault-border flex items-center justify-center text-vault-secondary">
                                 {isDesktop ? (
                                   <Laptop className="w-4 h-4 text-vault-secondary" />
                                 ) : (
@@ -440,7 +436,7 @@ export const QrConnectModal: React.FC<QrConnectModalProps> = ({
                                 )}
                               </div>
                               <div className="text-left">
-                                <div className="text-xs font-semibold text-vault-primary flex items-center gap-1.5">
+                                <div className="text-[0.8125rem] font-semibold text-vault-primary flex items-center gap-1.5">
                                   <span>{peer.device_name}</span>
                                   {isPaired && (
                                     <span className="px-1.5 py-0.5 bg-vault-success/15 border border-vault-success/30 text-vault-success text-[0.741rem] font-semibold rounded-md">
@@ -448,7 +444,7 @@ export const QrConnectModal: React.FC<QrConnectModalProps> = ({
                                     </span>
                                   )}
                                 </div>
-                                <div className="text-[0.815rem] font-mono text-vault-muted">
+                                <div className="text-[0.8125rem] font-mono text-vault-muted">
                                   {peer.addr}:{peer.sync_port}
                                 </div>
                               </div>
@@ -456,9 +452,9 @@ export const QrConnectModal: React.FC<QrConnectModalProps> = ({
 
                             <div>
                               {isPaired ? (
-                                <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-vault-success/10 text-vault-success text-[0.815rem] font-medium rounded-xl border border-vault-success/20">
+                                <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-vault-success/10 text-vault-success text-[0.8125rem] font-medium rounded-xl border border-vault-success/20">
                                   <Check className="w-3 h-3" />
-                                  <span>Auto-Syncing</span>
+                                  <span>Syncing</span>
                                 </span>
                               ) : (
                                 <Button
@@ -466,7 +462,7 @@ export const QrConnectModal: React.FC<QrConnectModalProps> = ({
                                   size="sm"
                                   onClick={() => handlePairPeer(peer)}
                                   disabled={isPairingSubmit}
-                                  className="h-8 px-3 text-xs font-semibold rounded-lg gap-1"
+                                  className="h-8 px-3 text-[0.8125rem] font-semibold rounded-lg gap-1"
                                 >
                                   <span>Connect</span>
                                   <ArrowRight className="w-3 h-3" />
@@ -476,7 +472,7 @@ export const QrConnectModal: React.FC<QrConnectModalProps> = ({
                           </div>
 
                           {isPairingThis && (
-                            <div className="pt-2 border-t border-white/[0.06] flex items-center gap-2 text-[0.815rem] text-vault-secondary">
+                            <div className="pt-2 border-t border-vault-border flex items-center gap-2 text-[0.8125rem] text-vault-secondary">
                               <Radio className="w-3.5 h-3.5 animate-pulse shrink-0" />
                               <span>
                                 Press <strong className="text-vault-primary">Allow</strong> on{" "}
@@ -493,7 +489,7 @@ export const QrConnectModal: React.FC<QrConnectModalProps> = ({
 
               {/* Manual pairing is the fallback when discovery finds nothing. */}
               <details className="group">
-                <summary className="cursor-pointer list-none text-[0.815rem] text-vault-muted hover:text-vault-secondary py-1 select-none">
+                <summary className="cursor-pointer list-none text-[0.8125rem] text-vault-muted hover:text-vault-secondary py-1 select-none">
                   <span className="group-open:hidden">
                     Not showing up? Connect by address and PIN
                   </span>
@@ -501,13 +497,13 @@ export const QrConnectModal: React.FC<QrConnectModalProps> = ({
                 </summary>
                 <div className="space-y-4 pt-3">
                   {/* Direct IP & PIN Connection Card */}
-                  <div className="p-4 bg-vault-primary/[0.03] hover:bg-vault-primary/[0.04] border border-white/[0.08] rounded-2xl space-y-3 transition-colors">
+                  <div className="p-4 bg-vault-primary/[0.03] hover:bg-vault-primary/[0.04] border border-vault-border rounded-2xl space-y-3 transition-colors">
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2">
-                        <div className="w-6 h-6 rounded-lg bg-vault-accent/15 border border-vault-border-active/30 flex items-center justify-center text-vault-secondary">
+                        <div className="w-6 h-6 rounded-lg bg-vault-accent/15 border border-vault-border-active flex items-center justify-center text-vault-secondary">
                           <Link2 className="w-3.5 h-3.5" />
                         </div>
-                        <span className="text-xs font-semibold text-vault-primary">
+                        <span className="text-[0.8125rem] font-semibold text-vault-primary">
                           Connect by address
                         </span>
                       </div>
@@ -515,7 +511,7 @@ export const QrConnectModal: React.FC<QrConnectModalProps> = ({
                         If discovery is blocked
                       </span>
                     </div>
-                    <p className="text-[0.815rem] text-vault-secondary leading-relaxed">
+                    <p className="text-[0.8125rem] text-vault-secondary leading-relaxed">
                       Some routers keep devices from seeing each other. Type the desktop's address
                       and PIN instead.
                     </p>
@@ -530,7 +526,7 @@ export const QrConnectModal: React.FC<QrConnectModalProps> = ({
                             placeholder="e.g. 192.168.1.10:42420"
                             value={manualHostInput}
                             onChange={(e) => setManualHostInput(e.target.value)}
-                            className="w-full h-8 px-3 text-xs font-mono bg-vault-bg/90 border border-white/[0.1] rounded-lg text-vault-primary placeholder-vault-muted/40 focus:outline-hidden focus:border-vault-border-active/50"
+                            className="w-full h-8 px-3 text-[0.8125rem] font-mono bg-vault-bg/90 border border-vault-border rounded-lg text-vault-primary placeholder-vault-muted/40 focus:outline-hidden focus:border-vault-border-active"
                           />
                         </div>
                         <div>
@@ -546,7 +542,7 @@ export const QrConnectModal: React.FC<QrConnectModalProps> = ({
                             onKeyDown={(e) => {
                               if (e.key === "Enter") handleManualPair();
                             }}
-                            className="w-full h-8 px-3 text-xs font-mono bg-vault-bg/90 border border-white/[0.1] rounded-lg text-vault-primary placeholder-vault-muted/40 focus:outline-hidden focus:border-vault-border-active/50"
+                            className="w-full h-8 px-3 text-[0.8125rem] font-mono bg-vault-bg/90 border border-vault-border rounded-lg text-vault-primary placeholder-vault-muted/40 focus:outline-hidden focus:border-vault-border-active"
                           />
                         </div>
                       </div>
@@ -559,10 +555,10 @@ export const QrConnectModal: React.FC<QrConnectModalProps> = ({
                           disabled={
                             isManualPairing || !manualHostInput.trim() || !manualPinInput.trim()
                           }
-                          className="h-8 px-4 text-xs font-semibold rounded-lg gap-1.5"
+                          className="h-8 px-4 text-[0.8125rem] font-semibold rounded-lg gap-1.5"
                         >
                           {isManualPairing ? (
-                            "Linking to Desktop..."
+                            "Connecting…"
                           ) : (
                             <>
                               <span>Connect</span>
@@ -575,11 +571,11 @@ export const QrConnectModal: React.FC<QrConnectModalProps> = ({
                   </div>
 
                   {/* Local Device's Authorization PIN Card */}
-                  <div className="p-4 bg-vault-primary/[0.03] border border-white/[0.08] rounded-2xl space-y-2">
+                  <div className="p-4 bg-vault-primary/[0.03] border border-vault-border rounded-2xl space-y-2">
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2">
                         <ShieldCheck className="w-4 h-4 text-vault-secondary" />
-                        <span className="text-xs font-semibold text-vault-primary">
+                        <span className="text-[0.8125rem] font-semibold text-vault-primary">
                           This device's PIN
                         </span>
                       </div>
@@ -587,7 +583,7 @@ export const QrConnectModal: React.FC<QrConnectModalProps> = ({
                         <button
                           type="button"
                           onClick={handleCopyPin}
-                          className="text-[0.815rem] font-mono text-vault-secondary hover:text-vault-primary flex items-center gap-1 cursor-pointer"
+                          className="text-[0.8125rem] font-mono text-vault-secondary hover:text-vault-primary flex items-center gap-1 cursor-pointer"
                         >
                           {copiedPin ? (
                             <>
@@ -605,21 +601,20 @@ export const QrConnectModal: React.FC<QrConnectModalProps> = ({
                     </div>
                     {pairingPin ? (
                       <>
-                        <div className="flex items-center justify-between p-2.5 bg-vault-bg/80 border border-white/[0.06] rounded-xl">
+                        <div className="flex items-center justify-between p-2.5 bg-vault-bg/80 border border-vault-border rounded-xl">
                           <span className="text-base font-mono font-bold text-vault-primary tracking-widest pl-1">
                             {pairingPin}
                           </span>
                           <span className="text-[0.741rem] text-vault-muted">
-                            Valid for Wi-Fi peers
+                            Works on this Wi-Fi
                           </span>
                         </div>
-                        <p className="text-[0.815rem] text-vault-muted leading-relaxed">
-                          When pairing from another phone or tablet, enter this 6-digit PIN on that
-                          device to authorize peer sync.
+                        <p className="text-[0.8125rem] text-vault-muted leading-relaxed">
+                          Type this on the other phone, tablet or computer to connect it.
                         </p>
                       </>
                     ) : (
-                      <p className="text-[0.815rem] text-vault-muted leading-relaxed">
+                      <p className="text-[0.8125rem] text-vault-muted leading-relaxed">
                         This device does not issue a PIN. A PIN is only ever shown by the app
                         running on the computer, and is read off that screen — which is what makes
                         typing it proof you are standing in front of the machine. To pair something
@@ -634,9 +629,9 @@ export const QrConnectModal: React.FC<QrConnectModalProps> = ({
             <>
               {/* Browser access is off by default: it exposes the HTTP server to
                   unknown clients. Sync is unaffected either way. */}
-              <div className="flex items-center justify-between p-3.5 bg-vault-primary/[0.03] border border-white/[0.08] rounded-2xl">
+              <div className="flex items-center justify-between p-3.5 bg-vault-primary/[0.03] border border-vault-border rounded-2xl">
                 <div className="min-w-0 pr-3 text-left">
-                  <span className="text-xs font-semibold text-vault-primary block">
+                  <span className="text-[0.8125rem] font-semibold text-vault-primary block">
                     Allow browser access
                   </span>
                   <span className="text-[0.741rem] text-vault-muted">
@@ -658,8 +653,8 @@ export const QrConnectModal: React.FC<QrConnectModalProps> = ({
                 >
                   <span
                     className={cn(
-                      "absolute top-0.5 w-5 h-5 rounded-full bg-vault-primary transition-transform",
-                      browserAccess ? "translate-x-5.5" : "translate-x-0.5",
+                      "absolute left-0 top-0.5 w-5 h-5 rounded-full bg-vault-primary transition-transform",
+                      browserAccess ? "translate-x-[1.375rem]" : "translate-x-0.5",
                     )}
                   />
                 </button>
@@ -673,22 +668,22 @@ export const QrConnectModal: React.FC<QrConnectModalProps> = ({
                     a blank page, or on an address pointing at your own phone.
                     A warning is weaker than not offering the broken thing. */}
                 {!browserAccess ? (
-                  <div className="w-full rounded-2xl border border-white/[0.08] bg-vault-bg/60 px-5 py-6 text-center">
-                    <p className="text-[0.815rem] leading-relaxed text-vault-secondary">
+                  <div className="w-full rounded-2xl border border-vault-border bg-vault-bg/60 px-5 py-6 text-center">
+                    <p className="text-[0.8125rem] leading-relaxed text-vault-secondary">
                       Browser access is off, so there is nothing to scan yet. Other devices still
                       sync — this only controls opening the vault in a browser.
                     </p>
                     <button
                       type="button"
                       onClick={handleToggleBrowserAccess}
-                      className="mt-4 h-9 px-4 rounded-lg bg-vault-accent hover:bg-vault-accent-hover text-vault-ink text-xs font-semibold transition-colors cursor-pointer"
+                      className="mt-4 h-9 px-4 rounded-lg bg-vault-accent hover:bg-vault-accent-hover text-vault-ink text-[0.8125rem] font-semibold transition-colors cursor-pointer"
                     >
                       Turn on browser access
                     </button>
                   </div>
                 ) : !lanInfo.reachable ? (
-                  <div className="w-full rounded-2xl border border-white/[0.08] bg-vault-bg/60 px-5 py-6 text-center">
-                    <p className="text-[0.815rem] leading-relaxed text-vault-secondary">
+                  <div className="w-full rounded-2xl border border-vault-border bg-vault-bg/60 px-5 py-6 text-center">
+                    <p className="text-[0.8125rem] leading-relaxed text-vault-secondary">
                       This computer is not on a network another device can reach, so there is no
                       address to hand out. Join a Wi-Fi network or a phone's hotspot, then reopen
                       this panel.
@@ -714,19 +709,19 @@ export const QrConnectModal: React.FC<QrConnectModalProps> = ({
                     (!browserAccess || !lanInfo.reachable) && "hidden",
                   )}
                 >
-                  <div className="text-[0.815rem] font-semibold text-vault-secondary flex items-center justify-center gap-1.5 ">
+                  <div className="text-[0.8125rem] font-semibold text-vault-secondary flex items-center justify-center gap-1.5 ">
                     <Wifi className="w-3.5 h-3.5 text-vault-success" />
                     <span>Address on this network</span>
                   </div>
-                  <div className="flex items-center gap-2 p-1.5 pl-3.5 bg-vault-bg/90 border border-white/[0.08] rounded-xl shadow-inner">
-                    <span className="text-xs font-mono text-vault-secondary flex-1 truncate text-left select-all font-medium">
+                  <div className="flex items-center gap-2 p-1.5 pl-3.5 bg-vault-bg/90 border border-vault-border rounded-xl shadow-inner">
+                    <span className="text-[0.8125rem] font-mono text-vault-secondary flex-1 truncate text-left select-all font-medium">
                       {lanInfo.url}
                     </span>
                     <Button
                       variant={copiedUrl ? "secondary" : "ghost"}
                       size="sm"
                       onClick={handleCopyUrl}
-                      className="h-8 px-3 text-xs shrink-0 rounded-lg hover:bg-vault-primary/[0.08]"
+                      className="h-8 px-3 text-[0.8125rem] shrink-0 rounded-lg hover:bg-vault-primary/[0.08]"
                     >
                       {copiedUrl ? (
                         <>
@@ -744,9 +739,9 @@ export const QrConnectModal: React.FC<QrConnectModalProps> = ({
                 </div>
 
                 {/* Step-by-Step Instructions */}
-                <div className="w-full bg-vault-primary/[0.02] border border-white/[0.06] rounded-2xl p-4 text-left space-y-2.5 text-xs">
+                <div className="w-full bg-vault-primary/[0.02] border border-vault-border rounded-2xl p-4 text-left space-y-2.5 text-[0.8125rem]">
                   <div className="flex items-start gap-2.5 text-vault-secondary">
-                    <span className="w-5 h-5 rounded-full bg-vault-accent/10 text-vault-secondary border border-vault-border-active/20 text-[0.741rem] font-bold flex items-center justify-center shrink-0 mt-0.5">
+                    <span className="w-5 h-5 rounded-full bg-vault-overlay text-vault-primary text-[0.741rem] font-bold flex items-center justify-center shrink-0 mt-0.5">
                       1
                     </span>
                     <span className="leading-snug">
@@ -754,7 +749,7 @@ export const QrConnectModal: React.FC<QrConnectModalProps> = ({
                     </span>
                   </div>
                   <div className="flex items-start gap-2.5 text-vault-secondary">
-                    <span className="w-5 h-5 rounded-full bg-vault-accent/10 text-vault-secondary border border-vault-border-active/20 text-[0.741rem] font-bold flex items-center justify-center shrink-0 mt-0.5">
+                    <span className="w-5 h-5 rounded-full bg-vault-overlay text-vault-primary text-[0.741rem] font-bold flex items-center justify-center shrink-0 mt-0.5">
                       2
                     </span>
                     <span className="leading-snug">
@@ -762,11 +757,20 @@ export const QrConnectModal: React.FC<QrConnectModalProps> = ({
                     </span>
                   </div>
                   <div className="flex items-start gap-2.5 text-vault-secondary">
-                    <span className="w-5 h-5 rounded-full bg-vault-accent/10 text-vault-secondary border border-vault-border-active/20 text-[0.741rem] font-bold flex items-center justify-center shrink-0 mt-0.5">
+                    <span className="w-5 h-5 rounded-full bg-vault-overlay text-vault-primary text-[0.741rem] font-bold flex items-center justify-center shrink-0 mt-0.5">
                       3
                     </span>
                     <span className="leading-snug">
-                      Open in Safari or Chrome for instant zero-install vault access.
+                      {pairingPin && browserAccess ? (
+                        <>
+                          Type this PIN when it asks:{" "}
+                          <span className="font-mono font-bold text-vault-primary tracking-widest whitespace-nowrap">
+                            {pairingPin}
+                          </span>
+                        </>
+                      ) : (
+                        "Type the PIN the computer shows. There is nothing to install."
+                      )}
                     </span>
                   </div>
                 </div>
@@ -776,10 +780,10 @@ export const QrConnectModal: React.FC<QrConnectModalProps> = ({
         </div>
 
         {/* Modal Footer */}
-        <div className="px-6 py-3.5 border-t border-white/[0.08] bg-vault-bg/40 flex items-center justify-between text-xs shrink-0">
+        <div className="px-6 py-3.5 border-t border-vault-border bg-vault-bg/40 flex items-center justify-between text-[0.8125rem] shrink-0">
           <div className="flex items-center gap-2">
             <span className="w-2 h-2 rounded-full bg-vault-success shadow-[0_0_8px_rgba(16,185,129,0.7)]" />
-            <span className="text-[0.815rem] text-vault-muted font-medium">
+            <span className="text-[0.8125rem] text-vault-muted font-medium">
               Listening on port {lanInfo.port} • this network only
             </span>
           </div>

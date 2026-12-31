@@ -87,7 +87,7 @@ export const MarkdownToolbar: React.FC<MarkdownToolbarProps> = ({ onInsertSyntax
               <Icon className="w-3.5 h-3.5" />
             </button>
             {showDivider && (
-              <div className="w-px h-3.5 bg-vault-border/60 mx-1 shrink-0" aria-hidden="true" />
+              <div className="w-px h-3.5 bg-vault-border mx-1 shrink-0" aria-hidden="true" />
             )}
           </React.Fragment>
         );

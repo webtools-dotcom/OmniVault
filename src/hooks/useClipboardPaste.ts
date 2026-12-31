@@ -1,7 +1,7 @@
 import { useEffect, useCallback } from "react";
 
 export interface UseClipboardPasteOptions {
-  onPasteImage?: (dataUrl: string, file: File) => void;
+  onPasteImage?: (file: File) => void;
   enabled?: boolean;
 }
 
@@ -13,6 +13,12 @@ export function useClipboardPaste({ onPasteImage, enabled = true }: UseClipboard
       const clipboardData = e.clipboardData;
       if (!clipboardData) return;
 
+      // Excel and Word put a picture of the selection beside its text. In a text
+      // field the text is what was meant.
+      const target = e.target as HTMLElement | null;
+      const isField = !!target?.closest?.("input, textarea, [contenteditable]");
+      if (isField && clipboardData.types.includes("text/plain")) return;
+
       const items = clipboardData.items;
       for (let i = 0; i < items.length; i++) {
         const item = items[i];
@@ -20,14 +26,7 @@ export function useClipboardPaste({ onPasteImage, enabled = true }: UseClipboard
           const file = item.getAsFile();
           if (file) {
             e.preventDefault();
-            const reader = new FileReader();
-            reader.onload = (event) => {
-              const dataUrl = event.target?.result as string;
-              if (dataUrl) {
-                onPasteImage(dataUrl, file);
-              }
-            };
-            reader.readAsDataURL(file);
+            onPasteImage(file);
             break;
           }
         }
